@@ -288,6 +288,8 @@ final class CoercionTest extends TestCase
             '"42"'      => ['42', 42],
             '"  42  "'  => ['  42  ', 42],
             '"-7"'      => ['-7', -7],
+            'PHP_INT_MAX' => [(string) PHP_INT_MAX, PHP_INT_MAX],
+            'PHP_INT_MIN' => [(string) PHP_INT_MIN, PHP_INT_MIN],
         ];
     }
 
@@ -315,6 +317,8 @@ final class CoercionTest extends TestCase
             '"Infinity"'  => ['Infinity'],
             'empty'       => [''],
             '"abc"'       => ['abc'],
+            'positive native overflow' => [(string) PHP_INT_MAX . '0'],
+            'negative native overflow' => [(string) PHP_INT_MIN . '0'],
         ];
     }
 
