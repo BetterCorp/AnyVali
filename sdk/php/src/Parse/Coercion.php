@@ -103,6 +103,22 @@ final class Coercion
     }
 
     /**
+     * Return whether a validated decimal integer fits PHP's native int range.
+     * Compare normalized digit strings so PHP never saturates an oversized
+     * attacker-controlled value before validation.
+     */
+    private static function fitsNativeInt(string $value): bool
+    {
+        $negative = str_starts_with($value, '-');
+        $digits = ltrim($negative ? substr($value, 1) : $value, '0');
+        $digits = $digits === '' ? '0' : $digits;
+        $limit = $negative ? substr((string) PHP_INT_MIN, 1) : (string) PHP_INT_MAX;
+
+        return strlen($digits) < strlen($limit)
+            || (strlen($digits) === strlen($limit) && strcmp($digits, $limit) <= 0);
+    }
+
+    /**
      * @param array<int|string> $path
      * @return array{0: mixed, 1: ?ValidationIssue}
      */
