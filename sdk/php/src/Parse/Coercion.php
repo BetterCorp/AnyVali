@@ -89,7 +89,7 @@ final class Coercion
         }
 
         $trimmed = trim($value);
-        if (!preg_match('/^-?\d+$/', $trimmed)) {
+        if (!preg_match('/^-?\d+$/', $trimmed) || !self::fitsNativeInt($trimmed)) {
             return [$value, new ValidationIssue(
                 code: IssueCodes::COERCION_FAILED,
                 message: "Cannot coerce \"{$value}\" to int",
