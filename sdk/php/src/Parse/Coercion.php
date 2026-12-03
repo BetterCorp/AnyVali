@@ -89,7 +89,7 @@ final class Coercion
         }
 
         $trimmed = trim($value);
-        if (!preg_match('/^-?\d+$/', $trimmed)) {
+        if (!preg_match('/^-?\d+$/', $trimmed) || !self::fitsNativeInt($trimmed)) {
             return [$value, new ValidationIssue(
                 code: IssueCodes::COERCION_FAILED,
                 message: "Cannot coerce \"{$value}\" to int",
@@ -100,6 +100,22 @@ final class Coercion
         }
 
         return [(int)$trimmed, null];
+    }
+
+    /**
+     * Return whether a validated decimal integer fits PHP's native int range.
+     * Compare normalized digit strings so PHP never saturates an oversized
+     * attacker-controlled value before validation.
+     */
+    private static function fitsNativeInt(string $value): bool
+    {
+        $negative = str_starts_with($value, '-');
+        $digits = ltrim($negative ? substr($value, 1) : $value, '0');
+        $digits = $digits === '' ? '0' : $digits;
+        $limit = $negative ? substr((string) PHP_INT_MIN, 1) : (string) PHP_INT_MAX;
+
+        return strlen($digits) < strlen($limit)
+            || (strlen($digits) === strlen($limit) && strcmp($digits, $limit) <= 0);
     }
 
     /**
