@@ -1065,3 +1065,24 @@ class TestRegexAnchorNewlineBypass_CWE_20:
         s = v.string().pattern("^[^0-9]+$")
         assert s.safe_parse("abc\n").success
         assert not s.safe_parse("ab1").success
+
+
+# ---------------------------------------------------------------------------
+# CWE-20 / spec 3.1: ECMA-262 digit classes are ASCII-only
+# ---------------------------------------------------------------------------
+
+class TestRegexDigitClassBypass_CWE_20:
+    @pytest.mark.parametrize("unicode_digits", ["١٢٣", "１２３", "१२३"])
+    def test_digit_class_rejects_unicode_decimal_digits(self, unicode_digits: str):
+        s = v.string().pattern(r"^\d+$")
+        assert s.safe_parse("123").success
+        assert not s.safe_parse(unicode_digits).success
+
+    def test_digit_escape_inside_character_class_is_ascii_only(self):
+        s = v.string().pattern(r"^[\d-]+$")
+        assert s.safe_parse("123-456").success
+        assert not s.safe_parse("١٢٣-٤٥٦").success
+
+    def test_explicit_unicode_digit_literal_is_unchanged(self):
+        s = v.string().pattern(r"^١٢٣$")
+        assert s.safe_parse("١٢٣").success

@@ -12,6 +12,37 @@ from .base import BaseSchema, ValidationContext, _anyvali_type_name
 _INVALID_PATTERN = object()
 
 
+def _to_ecma_digit_classes(pattern: str) -> str:
+    """Make ECMA-262 \d use ASCII digits instead of Unicode digits.
+
+    Python treats \d as every Unicode decimal digit, while the portable
+    ECMA-262 grammar used by AnyVali defines it as \`[0-9]\`. This difference
+    can let non-ASCII numerals bypass digit-only validation in Python. Preserve
+    escaped backslashes and emit a class fragment when \d occurs inside
+    an existing character class.
+    """
+    out: list[str] = []
+    in_class = False
+    i = 0
+    while i < len(pattern):
+        ch = pattern[i]
+        if ch == "\\" and i + 1 < len(pattern):
+            escaped = pattern[i + 1]
+            if escaped == "d":
+                out.append("0-9" if in_class else "[0-9]")
+            else:
+                out.extend((ch, escaped))
+            i += 2
+            continue
+        if ch == "[":
+            in_class = True
+        elif ch == "]" and in_class:
+            in_class = False
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
 def _to_ecma_anchors(pattern: str) -> str:
     """Rewrite ECMA-262 anchors to Python's absolute anchors.
 
@@ -79,7 +110,8 @@ class StringSchema(BaseSchema[str]):
         """Lazily compile and cache the pattern. Returns _INVALID_PATTERN if invalid."""
         if self._pattern_re is None:
             try:
-                self._pattern_re = re.compile(_to_ecma_anchors(self._pattern))
+                portable_pattern = _to_ecma_digit_classes(self._pattern)
+                self._pattern_re = re.compile(_to_ecma_anchors(portable_pattern))
             except re.error:
                 self._pattern_re = _INVALID_PATTERN
         return self._pattern_re
