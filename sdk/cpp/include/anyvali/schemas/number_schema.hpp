@@ -111,10 +111,41 @@ public:
                                       format_number(dval));
                         return nullptr;
                     }
+                    // A floating-point to integer conversion is undefined when
+                    // the value is outside the destination type's range. Check
+                    // the double before converting it. UINT64_MAX rounds up to
+                    // 2^64 as a double, so uint64 uses that exclusive boundary.
+                    const auto umax = unsigned_range().second;
+                    const double upper_exclusive = kind_ == SchemaKind::Uint64
+                        ? std::ldexp(1.0, 64)
+                        : static_cast<double>(umax) + 1.0;
+                    if (dval >= upper_exclusive) {
+                        ctx.add_issue(issue_codes::TOO_LARGE, kind_to_string(kind_),
+                                      format_number(dval));
+                        return nullptr;
+                    }
                     uint64_t uval = static_cast<uint64_t>(dval);
                     if (!check_unsigned_range(uval, ctx)) return nullptr;
                 } else {
                     auto [smin, smax] = signed_range();
+
+                    // INT64_MAX rounds up to 2^63 as a double. Treat that as
+                    // an exclusive boundary and reject before the cast; smaller
+                    // signed widths are exactly representable as doubles.
+                    const double upper_exclusive = kind_ == SchemaKind::Int ||
+                            kind_ == SchemaKind::Int64
+                        ? std::ldexp(1.0, 63)
+                        : static_cast<double>(smax) + 1.0;
+                    if (dval < static_cast<double>(smin)) {
+                        ctx.add_issue(issue_codes::TOO_SMALL, kind_to_string(kind_),
+                                      format_number(dval));
+                        return nullptr;
+                    }
+                    if (dval >= upper_exclusive) {
+                        ctx.add_issue(issue_codes::TOO_LARGE, kind_to_string(kind_),
+                                      format_number(dval));
+                        return nullptr;
+                    }
                     int64_t iv = static_cast<int64_t>(dval);
                     if (iv < smin) {
                         ctx.add_issue(issue_codes::TOO_SMALL, kind_to_string(kind_),
