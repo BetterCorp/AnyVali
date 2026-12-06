@@ -391,6 +391,18 @@ TEST("uint64: rejects negative") {
     ASSERT(!s->safe_parse(json(-1)).success);
 }
 
+TEST("int schemas reject whole floating values outside int64") {
+    ASSERT(!int_()->safe_parse(json(1e300)).success);
+    ASSERT(!int64()->safe_parse(json(1e300)).success);
+    ASSERT(!int64()->safe_parse(json(-1e300)).success);
+    ASSERT(!int64()->safe_parse(json(std::ldexp(1.0, 63))).success);
+}
+
+TEST("uint schemas reject whole floating values outside uint64") {
+    ASSERT(!uint64()->safe_parse(json(1e300)).success);
+    ASSERT(!uint64()->safe_parse(json(std::ldexp(1.0, 64))).success);
+}
+
 // ---- Float Width Tests ----
 
 TEST("float64: accepts normal float") {
