@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <cstddef>
 #include "types.hpp"
 #include "validation_issue.hpp"
 
@@ -18,6 +19,8 @@ struct ValidationContext {
     std::vector<ValidationIssue> issues;
     const std::map<std::string, std::shared_ptr<Schema>>* definitions = nullptr;
     std::optional<UnknownKeyMode> inherited_unknown_key_mode;
+    std::size_t reference_depth = 0;
+    static constexpr std::size_t max_reference_depth = 128;
 
     void push_path(const std::string& key) {
         path.push_back(key);

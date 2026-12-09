@@ -41,6 +41,7 @@ if(ANYVALI_BUILD_TESTS)
         tests/test_conformance.cpp
         tests/test_defaults.cpp
         tests/test_sensitive.cpp
+        tests/test_reference_depth.cpp
     )
     target_link_libraries(anyvali_tests PRIVATE anyvali)
 

@@ -23,6 +23,20 @@ public:
             throw std::runtime_error("RefSchema: definition '" + name + "' not found");
         }
 
+        if (ctx.reference_depth >= ValidationContext::max_reference_depth) {
+            ctx.add_issue(issue_codes::INVALID_TYPE, "bounded reference graph", ref_,
+                          "Maximum schema reference depth exceeded");
+            return nullptr;
+        }
+
+        struct ReferenceDepthGuard {
+            explicit ReferenceDepthGuard(ValidationContext& context) : ctx(context) {
+                ++ctx.reference_depth;
+            }
+            ~ReferenceDepthGuard() { --ctx.reference_depth; }
+            ValidationContext& ctx;
+        } guard(ctx);
+
         return it->second->validate(input, ctx);
     }
 
