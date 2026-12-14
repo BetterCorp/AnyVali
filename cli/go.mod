@@ -1,6 +1,6 @@
 module github.com/BetterCorp/AnyVali/cli
 
-go 1.26.11
+go 1.26.12
 
 require github.com/BetterCorp/AnyVali/sdk/go v0.0.0
 
