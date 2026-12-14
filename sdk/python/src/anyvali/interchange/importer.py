@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 import json
+from contextvars import ContextVar
+from functools import wraps
 from typing import Any
 
 from ..issue_codes import UNSUPPORTED_EXTENSION
@@ -140,6 +142,28 @@ def _parse_coercion(raw: Any) -> CoercionConfig | None:
     )
 
 
+
+_MAX_IMPORT_DEPTH = 256
+_import_depth: ContextVar[int] = ContextVar("anyvali_import_depth", default=0)
+
+
+def _limit_import_depth(func):
+    """Bound recursive interchange imports without sharing state across callers."""
+    @wraps(func)
+    def guarded(*args, **kwargs):
+        depth = _import_depth.get()
+        if depth >= _MAX_IMPORT_DEPTH:
+            raise ValueError(f"Schema exceeds maximum import depth of {_MAX_IMPORT_DEPTH}")
+        token = _import_depth.set(depth + 1)
+        try:
+            return func(*args, **kwargs)
+        finally:
+            _import_depth.reset(token)
+
+    return guarded
+
+
+@_limit_import_depth
 def _import_node(node: dict[str, Any], definitions: dict[str, BaseSchema]) -> BaseSchema:
     """Import a single schema node from its dict representation."""
     kind = node.get("kind", "")
