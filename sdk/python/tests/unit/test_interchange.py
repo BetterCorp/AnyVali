@@ -281,6 +281,24 @@ class TestImport:
         assert not schema.safe_parse(True).success
 
 
+    def test_import_rejects_excessive_nesting_and_resets_guard(self):
+        node = {"kind": "string"}
+        for _ in range(257):
+            node = {"kind": "array", "items": node}
+        doc = {
+            "anyvaliVersion": "1.0",
+            "schemaVersion": "1.1",
+            "root": node,
+            "definitions": {},
+            "extensions": {},
+        }
+        with pytest.raises(ValueError, match="maximum import depth"):
+            v.import_schema(doc)
+
+        shallow = {**doc, "root": {"kind": "array", "items": {"kind": "string"}}}
+        assert v.import_schema(shallow).parse(["ok"]) == ["ok"]
+
+
 class TestRoundTrip:
     def test_string_roundtrip(self):
         original = v.string().min_length(1).max_length(100)
