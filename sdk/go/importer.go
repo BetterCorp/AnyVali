@@ -25,6 +25,13 @@ func Import(doc *Document) (Schema, error) {
 		return nil, err
 	}
 	ctx := &importContext{refs: make(map[string]*RefSchema), pendingRefs: make(map[string][]*RefSchema)}
+	// Required extension rules must not disappear in unused definitions either.
+	// Reuse the same reference cache so recursive graphs still bind normally.
+	for name, node := range doc.Definitions {
+		if _, err := ctx.importNode(node, doc.Definitions); err != nil {
+			return nil, fmt.Errorf("definition %q: %w", name, err)
+		}
+	}
 	return ctx.importNode(doc.Root, doc.Definitions)
 }
 
