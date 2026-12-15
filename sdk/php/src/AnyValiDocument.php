@@ -25,13 +25,63 @@ final class AnyValiDocument
      */
     public function toArray(): array
     {
+        $definitions = [];
+        foreach ($this->definitions as $name => $node) {
+            $definitions[$name] = self::jsonReadyNode($node);
+        }
         return [
             'anyvaliVersion' => $this->anyvaliVersion,
             'schemaVersion' => $this->schemaVersion,
-            'root' => $this->root,
-            'definitions' => (object)$this->definitions,
-            'extensions' => (object)$this->extensions,
+            'root' => self::jsonReadyNode($this->root),
+            'definitions' => (object)$definitions,
+            'extensions' => self::jsonReadyExtensions($this->extensions),
         ];
+    }
+
+    private static function jsonReadyExtensions(mixed $extensions): \stdClass
+    {
+        $map = $extensions instanceof \stdClass ? get_object_vars($extensions) : $extensions;
+        if (!is_array($map)) {
+            throw new \RuntimeException('Extensions must be an object');
+        }
+        foreach ($map as $namespace => $payload) {
+            if (is_array($payload) && ($payload === [] || !array_is_list($payload))) {
+                $map[$namespace] = (object)$payload;
+            }
+        }
+        return (object)$map;
+    }
+
+    /** Normalize extension maps only; defaults, metadata and literal data stay untouched. */
+    private static function jsonReadyNode(array $node): array
+    {
+        if (array_key_exists('extensions', $node)) {
+            $node['extensions'] = self::jsonReadyExtensions($node['extensions']);
+        }
+        $single = match ($node['kind'] ?? '') {
+            'array' => ['items', 'item', 'array.items'],
+            'record' => ['values', 'valueSchema'],
+            'optional', 'nullable' => ['schema', 'inner'],
+            default => [],
+        };
+        foreach ($single as $key) {
+            if (isset($node[$key]) && is_array($node[$key])) {
+                $node[$key] = self::jsonReadyNode($node[$key]);
+            }
+        }
+        $lists = match ($node['kind'] ?? '') {
+            'object' => ['properties'],
+            'tuple' => ['elements', 'items'],
+            'union' => ['variants', 'schemas', 'union.variants'],
+            'intersection' => ['allOf'],
+            default => [],
+        };
+        foreach ($lists as $key) {
+            foreach ($node[$key] ?? [] as $name => $child) {
+                if (is_array($child)) $node[$key][$name] = self::jsonReadyNode($child);
+            }
+        }
+        return $node;
     }
 
     public function toJson(): string
