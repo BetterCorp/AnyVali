@@ -2,6 +2,7 @@ package anyvali
 
 import (
 	"encoding/json"
+	"fmt"
 )
 
 const encryptedPrefix = "encrypted:"
@@ -10,13 +11,21 @@ const encryptedPrefix = "encrypted:"
 type SensitiveTransform func(path []any, value any) (any, error)
 
 // SafeParseEncrypted validates storage data while treating sensitive values as opaque envelopes.
+// Only built-in schema implementations are supported.
 func SafeParseEncrypted(schema Schema, data any) ParseResult {
+	if issues := validateSensitiveSchema(schema, make(map[Schema]bool)); len(issues) > 0 {
+		return ParseResult{Issues: issues}
+	}
 	projected := make(encryptedProjection).project(schema)
 	return projected.schema.SafeParse(data)
 }
 
 // Encrypt parses plaintext, transforms sensitive values, and validates the storage result.
+// Only built-in schema implementations are supported.
 func Encrypt(schema Schema, data any, transform SensitiveTransform) (any, error) {
+	if issues := validateSensitiveSchema(schema, make(map[Schema]bool)); len(issues) > 0 {
+		return nil, &ValidationError{Issues: issues}
+	}
 	plain, err := schema.Parse(data)
 	if err != nil {
 		return nil, err
@@ -33,6 +42,7 @@ func Encrypt(schema Schema, data any, transform SensitiveTransform) (any, error)
 }
 
 // Decrypt validates storage data, transforms sensitive values, and parses plaintext.
+// Only built-in schema implementations are supported.
 func Decrypt(schema Schema, data any, transform SensitiveTransform) (any, error) {
 	checked := SafeParseEncrypted(schema, data)
 	if !checked.Success {
@@ -43,6 +53,57 @@ func Decrypt(schema Schema, data any, transform SensitiveTransform) (any, error)
 		return nil, err
 	}
 	return schema.Parse(plain)
+}
+
+// Check the entire graph before parsing or calling transforms, including
+// absent fields and unselected branches. ToNode alone cannot establish that a
+// public Schema implementation has the traversal semantics we require.
+func validateSensitiveSchema(schema Schema, seen map[Schema]bool) []ValidationIssue {
+	var children []Schema
+	switch s := schema.(type) {
+	case *StringSchema, *IntSchema, *Float64Schema, *BoolSchema, *NullSchema,
+		*LiteralSchema, *EnumSchema, *AnySchema, *UnknownSchema, *NeverSchema:
+		return nil
+	case *ObjectSchema:
+		for _, child := range s.properties {
+			children = append(children, child)
+		}
+	case *ArraySchema:
+		children = []Schema{s.item}
+	case *RecordSchema:
+		children = []Schema{s.valueSchema}
+	case *TupleSchema:
+		children = s.items
+	case *UnionSchema:
+		children = s.schemas
+	case *IntersectionSchema:
+		children = s.schemas
+	case *OptionalSchema:
+		children = []Schema{s.inner}
+	case *NullableSchema:
+		children = []Schema{s.inner}
+	case *RefSchema:
+		if s.resolved != nil {
+			children = []Schema{s.resolved}
+		}
+	default:
+		return []ValidationIssue{{
+			Code:    IssueUnsupportedSchemaKind,
+			Message: fmt.Sprintf("unsupported schema implementation %T for sensitive data operations", schema),
+		}}
+	}
+	// Only built-in pointer types reach this map; public implementations need
+	// not be comparable. Track nodes to permit shared and recursive graphs.
+	if seen[schema] {
+		return nil
+	}
+	seen[schema] = true
+	for _, child := range children {
+		if issues := validateSensitiveSchema(child, seen); len(issues) > 0 {
+			return issues
+		}
+	}
+	return nil
 }
 
 // opaque propagates only along edges that pass the same value through.
