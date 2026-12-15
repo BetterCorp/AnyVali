@@ -51,10 +51,11 @@ final class Importer
     {
         self::validateExtensions($doc->extensions);
         $importer = new self();
-        // Preflight unused definitions too; reference resolution already uses
-        // per-import active/pending caches to support recursive contracts.
+        // Validate unused definitions without populating the reference cache.
+        // Pre-resolving them can collapse a long reference chain and bypass the
+        // import depth bound when the root is imported afterwards.
         foreach ($doc->definitions as $node) {
-            $importer->node($node, $doc->definitions);
+            self::validateNodeExtensions($node);
         }
         return $importer->node($doc->root, $doc->definitions);
     }
@@ -84,6 +85,31 @@ final class Importer
                     path: ['extensions', (string)$namespace],
                 )]);
             }
+        }
+    }
+
+    /** Validate extension declarations in every inline schema position. */
+    private static function validateNodeExtensions(mixed $node, int $depth = 0): void
+    {
+        if (!is_array($node)) {
+            throw new \RuntimeException('Invalid schema node: expected an array');
+        }
+        if ($depth >= self::MAX_DEPTH) {
+            throw new \RuntimeException('Maximum schema import depth exceeded');
+        }
+        self::validateExtensions($node['extensions'] ?? []);
+        $children = match ($node['kind'] ?? null) {
+            'array' => [$node['items'] ?? $node['item'] ?? $node['array.items'] ?? ['kind' => 'any']],
+            'tuple' => $node['elements'] ?? $node['items'] ?? [],
+            'object' => array_values($node['properties'] ?? []),
+            'record' => [array_key_exists('values', $node) ? $node['values'] : ($node['valueSchema'] ?? null)],
+            'union' => $node['variants'] ?? $node['schemas'] ?? $node['union.variants'] ?? [],
+            'intersection' => $node['allOf'] ?? [],
+            'optional', 'nullable' => [$node['schema'] ?? $node['inner'] ?? ['kind' => 'any']],
+            default => [],
+        };
+        foreach ($children as $child) {
+            self::validateNodeExtensions($child, $depth + 1);
         }
     }
 
