@@ -2,6 +2,7 @@ package anyvali
 
 import (
 	"encoding/json"
+	"fmt"
 )
 
 const encryptedPrefix = "encrypted:"
@@ -10,18 +11,21 @@ const encryptedPrefix = "encrypted:"
 type SensitiveTransform func(path []any, value any) (any, error)
 
 // SafeParseEncrypted validates storage data while treating sensitive values as opaque envelopes.
+// Only built-in schema implementations are supported.
 func SafeParseEncrypted(schema Schema, data any) ParseResult {
-	projected, err := Import(&Document{Root: encryptedNode(schema.ToNode())})
-	if err != nil {
-		return ParseResult{Success: false, Issues: []ValidationIssue{{
-			Code: IssueUnsupportedSchemaKind, Message: err.Error(),
-		}}}
+	if issues := validateSensitiveSchema(schema, make(map[Schema]bool)); len(issues) > 0 {
+		return ParseResult{Issues: issues}
 	}
-	return projected.SafeParse(data)
+	projected := make(encryptedProjection).project(schema)
+	return projected.schema.SafeParse(data)
 }
 
 // Encrypt parses plaintext, transforms sensitive values, and validates the storage result.
+// Only built-in schema implementations are supported.
 func Encrypt(schema Schema, data any, transform SensitiveTransform) (any, error) {
+	if issues := validateSensitiveSchema(schema, make(map[Schema]bool)); len(issues) > 0 {
+		return nil, &ValidationError{Issues: issues}
+	}
 	plain, err := schema.Parse(data)
 	if err != nil {
 		return nil, err
@@ -38,6 +42,7 @@ func Encrypt(schema Schema, data any, transform SensitiveTransform) (any, error)
 }
 
 // Decrypt validates storage data, transforms sensitive values, and parses plaintext.
+// Only built-in schema implementations are supported.
 func Decrypt(schema Schema, data any, transform SensitiveTransform) (any, error) {
 	checked := SafeParseEncrypted(schema, data)
 	if !checked.Success {
@@ -50,66 +55,148 @@ func Decrypt(schema Schema, data any, transform SensitiveTransform) (any, error)
 	return schema.Parse(plain)
 }
 
-func encryptedNode(node map[string]any) map[string]any {
-	if meta, ok := node["metadata"].(map[string]any); ok && meta["sensitive"] == true {
-		kind, _ := node["kind"].(string)
-		marker := map[string]any{"kind": "string", "startsWith": encryptedPrefix, "minLength": len(encryptedPrefix) + 1}
-		if kind == "optional" || kind == "nullable" {
-			return map[string]any{"kind": kind, "schema": marker}
+// Check the entire graph before parsing or calling transforms, including
+// absent fields and unselected branches. ToNode alone cannot establish that a
+// public Schema implementation has the traversal semantics we require.
+func validateSensitiveSchema(schema Schema, seen map[Schema]bool) []ValidationIssue {
+	var children []Schema
+	switch s := schema.(type) {
+	case *StringSchema, *IntSchema, *Float64Schema, *BoolSchema, *NullSchema,
+		*LiteralSchema, *EnumSchema, *AnySchema, *UnknownSchema, *NeverSchema:
+		return nil
+	case *ObjectSchema:
+		for _, child := range s.properties {
+			children = append(children, child)
 		}
-		return marker
+	case *ArraySchema:
+		children = []Schema{s.item}
+	case *RecordSchema:
+		children = []Schema{s.valueSchema}
+	case *TupleSchema:
+		children = s.items
+	case *UnionSchema:
+		children = s.schemas
+	case *IntersectionSchema:
+		children = s.schemas
+	case *OptionalSchema:
+		children = []Schema{s.inner}
+	case *NullableSchema:
+		children = []Schema{s.inner}
+	case *RefSchema:
+		if s.resolved != nil {
+			children = []Schema{s.resolved}
+		}
+	default:
+		return []ValidationIssue{{
+			Code:    IssueUnsupportedSchemaKind,
+			Message: fmt.Sprintf("unsupported schema implementation %T for sensitive data operations", schema),
+		}}
+	}
+	// Only built-in pointer types reach this map; public implementations need
+	// not be comparable. Track nodes to permit shared and recursive graphs.
+	if seen[schema] {
+		return nil
+	}
+	seen[schema] = true
+	for _, child := range children {
+		if issues := validateSensitiveSchema(child, seen); len(issues) > 0 {
+			return issues
+		}
+	}
+	return nil
+}
+
+// opaque propagates only along edges that pass the same value through.
+type projectedNode struct {
+	schema Schema
+	opaque bool
+}
+
+// Key by reference occurrence, not by name: separately imported graphs can
+// reuse names, and each occurrence has its own metadata and modifiers.
+type encryptedProjection map[*RefSchema]projectedNode
+
+func (p encryptedProjection) project(schema Schema) projectedNode {
+	if marker, ok := schema.(interface{ isSensitive() bool }); ok && marker.isSensitive() {
+		var envelope Schema = String().StartsWith(encryptedPrefix).MinLength(len(encryptedPrefix) + 1)
+		switch schema.(type) {
+		case *OptionalSchema:
+			envelope = Optional(envelope)
+		case *NullableSchema:
+			envelope = Nullable(envelope)
+		}
+		return projectedNode{schema: envelope, opaque: true}
 	}
 
-	out := make(map[string]any, len(node))
-	for k, v := range node {
-		out[k] = v
-	}
-	kind, _ := node["kind"].(string)
-	switch kind {
-	case "array":
-		projectChild(out, node, "items", "item")
-	case "tuple":
-		projectList(out, node, "items", "elements")
-	case "object":
-		if props, ok := node["properties"].(map[string]any); ok {
-			projected := make(map[string]any, len(props))
-			for k, v := range props {
-				projected[k] = encryptedNode(v.(map[string]any))
-			}
-			out["properties"] = projected
+	// Copy only the containers whose children change. Leave the plaintext
+	// graph intact, and never descend through an opaque parent.
+	switch s := schema.(type) {
+	case *RefSchema:
+		if previous, ok := p[s]; ok {
+			return previous
 		}
-	case "record":
-		projectChild(out, node, "value", "values", "valueSchema")
-	case "union":
-		projectList(out, node, "variants", "schemas")
-	case "intersection":
-		projectList(out, node, "allOf", "schemas")
-	case "optional", "nullable":
-		projectChild(out, node, "schema", "inner")
+		ref := *s
+		p[s] = projectedNode{schema: &ref} // bind recursive references before descending
+		target := p.project(s.resolved)
+		ref.resolved = target.schema
+		if target.opaque {
+			ref.coercions = nil
+		}
+		p[s] = projectedNode{schema: &ref, opaque: target.opaque}
+		return p[s]
+	case *OptionalSchema:
+		wrapper := *s
+		child := p.project(s.inner)
+		wrapper.inner = child.schema
+		if child.opaque {
+			wrapper.coercions = nil
+		}
+		return projectedNode{schema: &wrapper, opaque: child.opaque}
+	case *NullableSchema:
+		wrapper := *s
+		child := p.project(s.inner)
+		wrapper.inner = child.schema
+		if child.opaque {
+			wrapper.coercions = nil
+		}
+		return projectedNode{schema: &wrapper, opaque: child.opaque}
+	case *ObjectSchema:
+		obj := *s
+		obj.properties = make(map[string]Schema, len(s.properties))
+		for key, child := range s.properties {
+			obj.properties[key] = p.project(child).schema
+		}
+		schema = &obj
+	case *ArraySchema:
+		array := *s
+		array.item = p.project(s.item).schema
+		schema = &array
+	case *RecordSchema:
+		record := *s
+		record.valueSchema = p.project(s.valueSchema).schema
+		schema = &record
+	case *TupleSchema:
+		tuple := *s
+		tuple.items = p.projectList(s.items)
+		schema = &tuple
+	case *UnionSchema:
+		union := *s
+		union.schemas = p.projectList(s.schemas)
+		schema = &union
+	case *IntersectionSchema:
+		intersection := *s
+		intersection.schemas = p.projectList(s.schemas)
+		schema = &intersection
+	}
+	return projectedNode{schema: schema}
+}
+
+func (p encryptedProjection) projectList(children []Schema) []Schema {
+	out := make([]Schema, len(children))
+	for i, child := range children {
+		out[i] = p.project(child).schema
 	}
 	return out
-}
-
-func projectChild(out, node map[string]any, keys ...string) {
-	for _, key := range keys {
-		if child, ok := node[key].(map[string]any); ok {
-			out[key] = encryptedNode(child)
-			return
-		}
-	}
-}
-
-func projectList(out, node map[string]any, keys ...string) {
-	for _, key := range keys {
-		if children, ok := node[key].([]any); ok {
-			projected := make([]any, len(children))
-			for i, child := range children {
-				projected[i] = encryptedNode(child.(map[string]any))
-			}
-			out[key] = projected
-			return
-		}
-	}
 }
 
 func transformSensitive(schema Schema, value any, path []any, mode string, transform SensitiveTransform, cache map[string]any) (any, error) {
