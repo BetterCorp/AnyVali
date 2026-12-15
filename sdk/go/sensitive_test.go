@@ -13,15 +13,17 @@ type sensitivePublicWrapper struct{ Schema }
 type sensitiveObjectWrapper struct{ *ObjectSchema }
 
 func TestSensitiveRejectsUnsupportedSchemaWrappers(t *testing.T) {
+	secretSchema := String().Describe("secret", DescribeOpts{Sensitive: true})
+	plaintext := "plaintext"
 	object := Object(map[string]Schema{
-		"secret": [REDACTED]
+		"secret": secretSchema,
 	})
 	wrapped := sensitivePublicWrapper{object}
 	field := wrapped.ToNode()["properties"].(map[string]any)["secret"].(map[string]any)
 	if field["metadata"].(map[string]any)["sensitive"] != true {
 		t.Fatal("wrapper must expose the sensitive field in ToNode")
 	}
-	plain := map[string]any{"secret": [REDACTED]
+	plain := map[string]any{"secret": plaintext}
 	tests := []struct {
 		name   string
 		schema Schema
@@ -75,23 +77,26 @@ func TestSensitiveRejectsUnsupportedSchemaWrappers(t *testing.T) {
 }
 
 func TestSensitiveSupportedTransparentWrappers(t *testing.T) {
+	secretSchema := String().Describe("secret", DescribeOpts{Sensitive: true})
+	plaintext := "plaintext"
+	envelope := "encrypted:sample"
 	object := Object(map[string]Schema{
-		"secret": [REDACTED]
+		"secret": secretSchema,
 		"label":  String(),
 	})
 	// The graph check must also handle recursive references without looping.
 	ref := newRefSchema("#/definitions/Object").Resolve(object)
 	object.properties["next"] = Optional(ref)
 	schema := Optional(Nullable(ref))
-	plain := map[string]any{"secret": [REDACTED]
-	stored := map[string]any{"secret": [REDACTED]
+	plain := map[string]any{"secret": plaintext, "label": "ordinary"}
+	stored := map[string]any{"secret": envelope, "label": "ordinary"}
 	calls := 0
 	encrypt := func(path []any, value any) (any, error) {
 		calls++
-		if !reflect.DeepEqual(path, []any{"secret"}) || value != "plaintext" {
+		if !reflect.DeepEqual(path, []any{"secret"}) || value != plaintext {
 			t.Fatalf("unexpected sensitive value at %v: %v", path, value)
 		}
-		return "encrypted:sample", nil
+		return envelope, nil
 	}
 	got, err := Encrypt(schema, plain, encrypt)
 	if err != nil || !reflect.DeepEqual(got, stored) || calls != 1 {
@@ -99,10 +104,10 @@ func TestSensitiveSupportedTransparentWrappers(t *testing.T) {
 	}
 	got, err = Decrypt(schema, got, func(path []any, value any) (any, error) {
 		calls++
-		if !reflect.DeepEqual(path, []any{"secret"}) || value != "encrypted:sample" {
+		if !reflect.DeepEqual(path, []any{"secret"}) || value != envelope {
 			t.Fatalf("unexpected encrypted value at %v: %v", path, value)
 		}
-		return "plaintext", nil
+		return plaintext, nil
 	})
 	if err != nil || !reflect.DeepEqual(got, plain) || calls != 2 {
 		t.Fatalf("expected original data through supported wrappers: %v, %v (calls=%d)", got, err, calls)
@@ -116,13 +121,13 @@ func TestSensitiveDataRoundTripAndValidation(t *testing.T) {
 	sensitive := DescribeOpts{Sensitive: true}
 	schema := Object(map[string]Schema{
 		"name":    String(),
-		"secret":  [REDACTED]
-		"profile": Object(map[string]Schema{"token": [REDACTED]
+		"secret":  String().Describe("secret", sensitive),
+		"profile": Object(map[string]Schema{"token": String()}).Describe("profile", sensitive),
 		"aliases": Array(String().Describe("alias", sensitive)),
 	})
 	plain := map[string]any{
-		"name": "Ada", "secret": [REDACTED]
-		"profile": map[string]any{"token": [REDACTED]
+		"name": "Ada", "secret": "abc",
+		"profile": map[string]any{"token": "xyz"}, "aliases": []any{"one", "two"},
 	}
 	enc := func(_ []any, value any) (any, error) {
 		b, _ := json.Marshal(value)
@@ -143,7 +148,7 @@ func TestSensitiveDataRoundTripAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := json.Marshal(decrypted); string(got) != `{"aliases":["one","two"],"name":"Ada","profile":{"token":[REDACTED]
+	if got, _ := json.Marshal(decrypted); string(got) != `{"aliases":["one","two"],"name":"Ada","profile":{"token":"xyz"},"secret":"abc"}` {
 		t.Fatalf("unexpected round trip: %s", got)
 	}
 	if _, err := Encrypt(schema, plain, func([]any, any) (any, error) { return "broken", nil }); err == nil {
@@ -269,7 +274,7 @@ func TestEncryptedTransparentPathPreservesBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const envelope = "encrypted:AbC+/É= "
+	const envelope = "encrypted:AbC+/Ã= "
 	stored, err := Encrypt(schema, " Sample ", func(_ []any, value any) (any, error) {
 		if value != "sample" {
 			t.Fatal("expected normalized plaintext")
