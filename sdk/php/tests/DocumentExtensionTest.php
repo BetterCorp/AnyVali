@@ -69,6 +69,18 @@ final class DocumentExtensionTest extends TestCase
         ])->safeParse('hello')->success);
     }
 
+    public function testNativeEmptyExtensionObjectsSurviveJsonRoundTrips(): void
+    {
+        $document = \AnyVali\AnyValiDocument::fromArray([
+            'root' => ['kind' => 'array', 'items' => ['kind' => 'string',
+                'extensions' => ['nested' => []],
+            ]],
+            'definitions' => ['Unused' => ['kind' => 'string', 'extensions' => ['definition' => []]]],
+            'extensions' => ['vendor' => []],
+        ]);
+        $this->assertTrue(Importer::importJson($document->toJson())->safeParse(['hello'])->success);
+    }
+
     public function testJsonExtensionArraysAreRejected(): void
     {
         foreach (['[]', '[{}]', '{"vendor":[]}', '{"vendor":["hint"]}', 'null'] as $extensions) {
