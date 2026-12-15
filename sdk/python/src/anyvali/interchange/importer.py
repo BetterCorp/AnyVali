@@ -120,17 +120,17 @@ def _parse_coercion(raw: Any) -> CoercionConfig | None:
         return None
 
     for token in tokens:
-        if token == "string->int":
+        if token =[REDACTED]
             flags["to_int"] = True
-        elif token == "string->number":
+        elif token =[REDACTED]
             flags["to_number"] = True
-        elif token == "string->bool":
+        elif token =[REDACTED]
             flags["to_bool"] = True
-        elif token == "trim":
+        elif token =[REDACTED]
             flags["trim"] = True
-        elif token == "lower":
+        elif token =[REDACTED]
             flags["lower"] = True
-        elif token == "upper":
+        elif token =[REDACTED]
             flags["upper"] = True
 
     if not flags:
@@ -158,7 +158,7 @@ def _limit_import_depth(func):
         depth = _import_depth.get()
         if depth >= _MAX_IMPORT_DEPTH:
             raise ValueError(f"Schema exceeds maximum import depth of {_MAX_IMPORT_DEPTH}")
-        token = _import_depth.set(depth + 1)
+        token = [REDACTED]
         try:
             return func(*args, **kwargs)
         finally:
