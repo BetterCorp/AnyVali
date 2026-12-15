@@ -44,3 +44,46 @@ func TestNodeSemanticExtensionsFailClosed(t *testing.T) {
 		t.Fatalf("expected unsupported_extension for nested node, got %v", err)
 	}
 }
+
+func TestDefinitionExtensionsFailDuringImport(t *testing.T) {
+	for _, referenced := range []bool{false, true} {
+		for _, nested := range []bool{false, true} {
+			definition := map[string]any{"kind": "string", "extensions": map[string]any{
+				"vendor": map[string]any{"_criticality": "semantic"},
+			}}
+			if nested {
+				definition = map[string]any{"kind": "array", "items": definition}
+			}
+			root := map[string]any{"kind": "string"}
+			if referenced {
+				root = map[string]any{"kind": "ref", "ref": "#/definitions/Contract"}
+			}
+			doc := &Document{Root: root, Definitions: map[string]map[string]any{"Contract": definition}}
+			_, err := Import(doc)
+			var validation *ValidationError
+			if !errors.As(err, &validation) || validation.Issues[0].Code != IssueUnsupportedExtension {
+				t.Fatalf("referenced=%v nested=%v: expected unsupported_extension, got %v", referenced, nested, err)
+			}
+			_, err = ImportJSON(mustJSON(t, doc))
+			if !errors.As(err, &validation) || validation.Issues[0].Code != IssueUnsupportedExtension {
+				t.Fatalf("JSON: expected unsupported_extension, got %v", err)
+			}
+		}
+	}
+}
+
+func TestDefinitionPreflightPreservesRecursiveReferences(t *testing.T) {
+	schema, err := ImportJSON([]byte(`{"root":{"kind":"ref","ref":"#/definitions/Node"},"definitions":{
+        "Node":{"kind":"object","properties":{"name":{"kind":"string"},
+            "child":{"kind":"ref","ref":"#/definitions/Link"}},"required":["name"]},
+        "Link":{"kind":"ref","ref":"#/definitions/Node"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !schema.SafeParse(map[string]any{"name": "parent", "child": map[string]any{"name": "child"}}).Success {
+		t.Fatal("recursive reference graph was not preserved")
+	}
+	if schema.SafeParse(map[string]any{"name": 42}).Success {
+		t.Fatal("invalid child was accepted")
+	}
+}
