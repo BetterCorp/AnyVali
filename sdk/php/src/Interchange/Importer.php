@@ -97,7 +97,7 @@ final class Importer
         if ($depth >= self::MAX_DEPTH) {
             throw new \RuntimeException('Maximum schema import depth exceeded');
         }
-        self::validateExtensions($node['extensions'] ?? []);
+        self::validateExtensions(array_key_exists('extensions', $node) ? $node['extensions'] : []);
         $children = match ($node['kind'] ?? null) {
             'array' => [$node['items'] ?? $node['item'] ?? $node['array.items'] ?? ['kind' => 'any']],
             'tuple' => $node['elements'] ?? $node['items'] ?? [],
