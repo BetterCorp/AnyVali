@@ -122,6 +122,21 @@ final class DocumentExtensionTest extends TestCase
         }
     }
 
+    public function testUnusedDefinitionWithNullExtensionsIsRejected(): void
+    {
+        foreach ([false, true] as $json) {
+            $doc = ['root' => ['kind' => 'string'], 'definitions' => [
+                'Unused' => ['kind' => 'string', 'extensions' => null],
+            ]];
+            try {
+                $json ? Importer::importJson(json_encode($doc)) : Importer::importArray($doc);
+                $this->fail('Accepted explicit null extensions on an unused definition');
+            } catch (\RuntimeException $error) {
+                $this->assertStringContainsString('must be an object', $error->getMessage());
+            }
+        }
+    }
+
     public function testRecursiveDefinitionsStillParseWithoutThrowing(): void
     {
         $json = '{"root":{"kind":"ref","ref":"#/definitions/Node"},"definitions":{"Node":{
