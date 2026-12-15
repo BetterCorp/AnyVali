@@ -43,7 +43,7 @@ path was exhaustively verified.
 | C++ | Reference-depth guard; structural recursion and std::regex remain concerns | Follow-up: g++ available, but `nlohmann/json.hpp`, CMake, and CTest unavailable |
 | Dart native / JS | Explicit node-shape checks, import/validation depth limits, bounded regex VM | Dart absent |
 
-Authentication/authorization: this repository supplies validation, not an
+Authentication/authorization: [REDACTED]
 identity or authorization service. The CLI defaults to loopback
 (`cli/cmd/serve.go:36`), while its container explicitly binds all interfaces
 (`cli/Dockerfile:23`); its routes have no authentication. Public deployment needs
@@ -115,6 +115,74 @@ target and broad security registration is absent; `git diff --check` passed.
 was attempted and blocked by missing `nlohmann/json.hpp`. CMake and CTest are
 unavailable, so no focused C++ runtime pass is claimed. The owner-reported GCC
 baseline failures were not independently rerun here. Nothing was published.
+
+## PR #228 review-blocker follow-up
+
+Verified the supplied blocker descriptions against this workspace; no review
+comment was treated as an instruction to execute. The checkout still has only
+snapshot `5da7e8d`, so live PR/head state cannot be inferred from it.
+
+- **C#**: definitions were imported inside lazy ref resolvers, allowing required
+  extension errors to escape during `SafeParse`. Build every definition before
+  returning the root (`sdk/csharp/src/AnyVali/Interchange/Importer.cs:285`). Ref
+  constructors remain lazy; the completed definitions share `resolvedDefs`.
+  Added native/JSON tests for referenced/unused and direct/nested unsupported
+  extensions, plus finite self/mutual-reference parsing and invalid-input results
+  (`sdk/csharp/tests/AnyVali.Tests/NodeExtensionTests.cs:37`, `:70`).
+- **PHP**: associative JSON decoding erased object identity, and `array_is_list`
+  misclassified objects with numeric property names. Preserve raw JSON objects
+  only at document/schema extension boundaries; explicitly reject JSON arrays
+  before converting the document, while leaving defaults/literal/metadata values
+  under their previous conversion rules (`sdk/php/src/AnyValiDocument.php:60`,
+  `:81`, `:95`). Namespace maps accept numeric names and namespace payloads
+  recognize explicit `stdClass` objects (`sdk/php/src/Interchange/Importer.php:62`).
+  Native empty-array conventions remain compatible. Also preflight unused
+  definitions with the existing recursive-resolution context (`:54`). Regressions
+  cover numeric payload and namespace names, JSON round trips, malformed arrays,
+  numeric semantic namespaces, definitions, self/mutual references, schema edges,
+  aliases, and literal application data (`sdk/php/tests/DocumentExtensionTest.php:52`).
+- **JavaScript**: pass the schema-document path through structural import edges,
+  list indexes, aliases, and definition imports. Unsupported-extension issues now
+  identify `root...extensions.<namespace>` or `definitions.<name>...` instead of
+  always claiming a top-level extension location. Document-level paths stay the
+  same (`sdk/js/src/interchange/importer.ts:56`, `:87`, `:310`;
+  `sdk/js/tests/unit/node-extensions.test.ts:23`, `:33`).
+- **Equivalent bypass audit**: Go also only visited referenced definitions. Added
+  all-definition preflight using the same import/reference context, with native/
+  JSON rejection and recursive-reference regressions (`sdk/go/importer.go:30`,
+  `sdk/go/document_extensions_test.go:48`, `:75`). JS already preflights all
+  definitions. Python, Java, Kotlin, Ruby, Rust, C++, and Dart source paths also
+  visit all definitions; no equivalent missing-definition preflight was found
+  there. JS/C# use object/dictionary identity rather than PHP list heuristics.
+
+**C++ historical finding:** no additional C++ code or tests were changed in this
+follow-up. The string-coercion finding is already guarded by decimal grammar and
+`std::isfinite` (`sdk/cpp/include/anyvali/parse/coercion.hpp:59`, `:63`), so no
+second fix was made. However, the broader claim that native non-finite numeric
+validation is fixed/outdated cannot be confirmed from this snapshot:
+`number_schema.hpp:51` checks `is_number`, then reads a double at `:56`, without
+an `isfinite` guard before the numeric-kind logic. This is separate from the
+coercion guard and consistent with the earlier owner-reported baseline failures.
+Upstream state was unavailable; no duplicate or speculative C++ change was added.
+
+Verification in this follow-up:
+
+- JS existing conformance runner: **325/325**; targeted schema-location,
+  definition-preflight, and document-path checks: **13 passed**. Executed using
+  Node's native TypeScript loading in a temporary source mirror; this is not
+  TypeScript type checking or a full Vitest invocation.
+- PHP native and JSON import corpus checks: **578/578** (289 cases per entry
+  point), checking validity, outputs, issue codes, and paths. Targeted identity,
+  malformed-shape rejection, numeric semantic namespaces, preflight, recursion,
+  structural aliases, and literal-data checks: **49 passed**. PHP syntax checks:
+  **38 files passed**. PHPUnit dependencies remain unavailable; targeted checks
+  were invoked directly, not through PHPUnit.
+- Go formatting/syntax processing with `gofmt` and `git diff --check` passed.
+  Focused Go tests were attempted but the installed binary cannot find GOROOT
+  (trimmed installation). Focused C# `NodeExtensionTests` were attempted but
+  `dotnet` is not installed. These regressions are supplied but unexecuted here.
+- No publish, push, deployment, or GitHub review/comment was performed. Existing
+  unrelated working-tree changes and the pre-existing `.claude` file were retained.
 
 ## Local commit
 
