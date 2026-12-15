@@ -59,7 +59,7 @@ final class FormatTest extends TestCase
     public function testUrlAcceptsHttp(): void
     {
         $s = AnyVali::string()->format('url');
-        $this->assertSame('http://example.com/path?q=1', $s->parse('http://example.com/path?q=1'));
+        $this->assertSame('http://example.com/path?[REDACTED] $s->parse('http://example.com/path?[REDACTED]
     }
 
     public function testUrlRejectsFtp(): void
