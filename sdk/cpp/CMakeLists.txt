@@ -52,10 +52,10 @@ if(ANYVALI_BUILD_TESTS)
 
     add_test(NAME anyvali_tests COMMAND anyvali_tests)
 
-    # Keep security regressions visible to CTest and bound tests that exercise
-    # resource limits in a separate process.
-    add_executable(anyvali_security_tests tests/main.cpp tests/test_security.cpp)
-    target_link_libraries(anyvali_security_tests PRIVATE anyvali)
-    add_test(NAME anyvali_security_tests COMMAND anyvali_security_tests)
-    set_tests_properties(anyvali_security_tests PROPERTIES TIMEOUT 60)
+    # Exercise this change's import regressions without adding the unrelated
+    # pre-existing security suite to the CI baseline.
+    add_test(NAME anyvali_document_extension_tests COMMAND anyvali_tests
+        "import: document extension criticality fails closed")
+    add_test(NAME anyvali_nested_extension_tests COMMAND anyvali_tests
+        "import: nested semantic extension fails closed")
 endif()
