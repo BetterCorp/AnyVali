@@ -11,6 +11,19 @@ use PHPUnit\Framework\TestCase;
 
 final class FormatTest extends TestCase
 {
+    public function testPatternSlashesRemainLiteral(): void
+    {
+        foreach (['^a/b$', '^a\\/b$', '^a[/]b$'] as $pattern) {
+            $schema = AnyVali::string()->pattern($pattern);
+            $this->assertTrue($schema->safeParse('a/b')->success);
+            $this->assertFalse($schema->safeParse('A/B')->success);
+            $this->assertFalse($schema->safeParse('a-b')->success);
+        }
+        $schema = AnyVali::string()->pattern('^a/i');
+        $this->assertTrue($schema->safeParse('a/i')->success);
+        $this->assertFalse($schema->safeParse('A')->success);
+    }
+
     // ── Email ──────────────────────────────────────
 
     public function testEmailAcceptsValid(): void

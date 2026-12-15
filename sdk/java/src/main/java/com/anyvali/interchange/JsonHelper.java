@@ -134,8 +134,13 @@ public final class JsonHelper {
     // ---- Parsing ----
 
     public static Object parseJson(String json) {
-        var parser = new Parser(json.trim());
-        return parser.parseValue();
+        var parser = new Parser(json);
+        Object result = parser.parseValue();
+        parser.skipWhitespace();
+        if (parser.pos != json.length()) {
+            throw new IllegalArgumentException("Trailing content after JSON value");
+        }
+        return result;
     }
 
     @SuppressWarnings("unchecked")
@@ -244,14 +249,25 @@ public final class JsonHelper {
                         case 'r' -> sb.append('\r');
                         case 't' -> sb.append('\t');
                         case 'u' -> {
+                            if (pos + 5 > input.length()) {
+                                throw new IllegalArgumentException("Incomplete Unicode escape");
+                            }
                             String hex = input.substring(pos + 1, pos + 5);
+                            for (int i = 0; i < hex.length(); i++) {
+                                char digit = hex.charAt(i);
+                                if (!(digit >= '0' && digit <= '9') && !(digit >= 'a' && digit <= 'f')
+                                        && !(digit >= 'A' && digit <= 'F')) {
+                                    throw new IllegalArgumentException("Invalid Unicode escape");
+                                }
+                            }
                             sb.append((char) Integer.parseInt(hex, 16));
                             pos += 4;
                         }
-                        default -> sb.append(esc);
+                        default -> throw new IllegalArgumentException("Invalid JSON escape");
                     }
                     pos++;
                 } else {
+                    if (c < 0x20) throw new IllegalArgumentException("Unescaped control character in JSON string");
                     sb.append(c);
                     pos++;
                 }
@@ -262,18 +278,22 @@ public final class JsonHelper {
         Object parseNumber() {
             int start = pos;
             if (pos < input.length() && input.charAt(pos) == '-') pos++;
-            while (pos < input.length() && Character.isDigit(input.charAt(pos))) pos++;
+            if (pos < input.length() && input.charAt(pos) == '0') {
+                pos++;
+            } else {
+                requireDigits();
+            }
             boolean isFloat = false;
             if (pos < input.length() && input.charAt(pos) == '.') {
                 isFloat = true;
                 pos++;
-                while (pos < input.length() && Character.isDigit(input.charAt(pos))) pos++;
+                requireDigits();
             }
             if (pos < input.length() && (input.charAt(pos) == 'e' || input.charAt(pos) == 'E')) {
                 isFloat = true;
                 pos++;
                 if (pos < input.length() && (input.charAt(pos) == '+' || input.charAt(pos) == '-')) pos++;
-                while (pos < input.length() && Character.isDigit(input.charAt(pos))) pos++;
+                requireDigits();
             }
             String numStr = input.substring(start, pos);
             if (isFloat) {
@@ -285,6 +305,12 @@ public final class JsonHelper {
                 }
                 return val;
             }
+        }
+
+        void requireDigits() {
+            int start = pos;
+            while (pos < input.length() && input.charAt(pos) >= '0' && input.charAt(pos) <= '9') pos++;
+            if (pos == start) throw new IllegalArgumentException("Expected JSON digit at position " + pos);
         }
 
         Boolean parseBoolean() {
@@ -318,7 +344,9 @@ public final class JsonHelper {
         }
 
         void skipWhitespace() {
-            while (pos < input.length() && Character.isWhitespace(input.charAt(pos))) {
+            while (pos < input.length()) {
+                char c = input.charAt(pos);
+                if (c != ' ' && c != '\t' && c != '\n' && c != '\r') break;
                 pos++;
             }
         }

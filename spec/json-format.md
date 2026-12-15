@@ -510,7 +510,10 @@ Individual schema nodes MAY carry an `extensions` property:
 
 Node-level extension criticality follows the same rules. If a node-level
 semantic extension is not satisfiable, validation of that node MUST produce
-an `unsupported_extension` issue.
+an `unsupported_extension` issue. An importer without semantic extension handlers
+MAY instead reject the document at import time with `unsupported_extension`,
+including when the unsupported extension occurs on a nested node or definition.
+It MUST NOT construct a usable schema that silently omits the required rule.
 
 ### 5.5 Import Behavior
 

@@ -14,6 +14,7 @@ object Importer {
     }
 
     fun importFromJsonObject(obj: JsonObject): Pair<Schema<*>, Map<String, Schema<*>>> {
+        validateExtensions(obj["extensions"] ?: JsonObject(emptyMap()))
         val defsObj = obj["definitions"]?.jsonObject ?: JsonObject(emptyMap())
         val definitions = mutableMapOf<String, Schema<*>>()
 
@@ -31,7 +32,25 @@ object Importer {
         return root to definitions
     }
 
+    private fun validateExtensions(extensions: JsonElement) {
+        require(extensions is JsonObject) { "Document extensions must be an object" }
+        for ((namespace, raw) in extensions) {
+            require(raw is JsonObject) { "Extension namespace must be an object: $namespace" }
+            val criticality = raw["_criticality"]
+            require(criticality == null || criticality == JsonPrimitive("informational") ||
+                criticality == JsonPrimitive("semantic")) { "Invalid extension criticality: $namespace" }
+            if (criticality == JsonPrimitive("semantic")) {
+                throw ValidationError(listOf(ValidationIssue(
+                    code = IssueCodes.UNSUPPORTED_EXTENSION,
+                    message = "Unsupported semantic extension namespace: $namespace",
+                    path = listOf("extensions", namespace)
+                )))
+            }
+        }
+    }
+
     fun importNode(node: JsonObject, definitions: Map<String, Schema<*>> = emptyMap()): Schema<*> {
+        validateExtensions(node["extensions"] ?: JsonObject(emptyMap()))
         val kind = node["kind"]?.jsonPrimitive?.content
             ?: throw IllegalArgumentException("Schema node missing 'kind'")
 

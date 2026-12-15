@@ -21,8 +21,32 @@ func Import(doc *Document) (Schema, error) {
 	if doc == nil {
 		return nil, fmt.Errorf("document is nil")
 	}
+	if err := validateExtensions(doc.Extensions); err != nil {
+		return nil, err
+	}
 	ctx := &importContext{refs: make(map[string]*RefSchema), pendingRefs: make(map[string][]*RefSchema)}
 	return ctx.importNode(doc.Root, doc.Definitions)
+}
+
+func validateExtensions(extensions map[string]any) error {
+	for namespace, raw := range extensions {
+		extension, ok := raw.(map[string]any)
+		if !ok || extension == nil {
+			return fmt.Errorf("extension namespace must be an object: %s", namespace)
+		}
+		criticality, present := extension["_criticality"]
+		if present && criticality != "informational" && criticality != "semantic" {
+			return fmt.Errorf("invalid extension criticality: %s", namespace)
+		}
+		if criticality == "semantic" {
+			return &ValidationError{Issues: []ValidationIssue{{
+				Code:    IssueUnsupportedExtension,
+				Message: "Unsupported semantic extension namespace: " + namespace,
+				Path:    []any{"extensions", namespace},
+			}}}
+		}
+	}
+	return nil
 }
 
 // ImportJSON parses JSON bytes into a Document and then converts to a Schema.
@@ -52,6 +76,16 @@ func (ctx *importContext) importNode(node map[string]any, defs map[string]map[st
 	}()
 	if node == nil {
 		return nil, fmt.Errorf("schema node is nil")
+	}
+
+	if raw, present := node["extensions"]; present {
+		extensions, ok := raw.(map[string]any)
+		if !ok || extensions == nil {
+			return nil, fmt.Errorf("node extensions must be an object")
+		}
+		if err := validateExtensions(extensions); err != nil {
+			return nil, err
+		}
 	}
 
 	kind, ok := node["kind"].(string)

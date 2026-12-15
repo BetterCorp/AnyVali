@@ -30,6 +30,7 @@ public final class Importer {
             throw new IllegalArgumentException("Expected Map or JSON String");
         }
 
+        validateExtensions(map.getOrDefault("extensions", Map.of()));
         AnyValiDocument doc = AnyValiDocument.fromMap(map);
 
         // Build definitions
@@ -53,8 +54,31 @@ public final class Importer {
         return root;
     }
 
+    private static void validateExtensions(Object rawExtensions) {
+        if (!(rawExtensions instanceof Map<?, ?> extensions)) {
+            throw new IllegalArgumentException("Document extensions must be an object");
+        }
+        for (var entry : extensions.entrySet()) {
+            if (!(entry.getValue() instanceof Map<?, ?> extension)) {
+                throw new IllegalArgumentException("Extension namespace must be an object: " + entry.getKey());
+            }
+            Object criticality = extension.get("_criticality");
+            if (extension.containsKey("_criticality") && !"informational".equals(criticality)
+                    && !"semantic".equals(criticality)) {
+                throw new IllegalArgumentException("Invalid extension criticality: " + entry.getKey());
+            }
+            if ("semantic".equals(criticality)) {
+                throw new com.anyvali.ValidationError(List.of(new com.anyvali.ValidationIssue(
+                        com.anyvali.IssueCodes.UNSUPPORTED_EXTENSION,
+                        "Unsupported semantic extension namespace: " + entry.getKey(),
+                        List.of("extensions", entry.getKey()))));
+            }
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static Schema<?> importNode(Map<String, Object> node, Map<String, Schema<?>> definitions) {
+        validateExtensions(node.getOrDefault("extensions", Map.of()));
         String kind = (String) node.getOrDefault("kind", "");
         Schema<?> schema = buildSchema(kind, node, definitions);
 

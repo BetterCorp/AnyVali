@@ -53,9 +53,7 @@ import type { StringFormat, UnknownKeyMode } from "../types.js";
  */
 const MAX_IMPORT_DEPTH = 512;
 
-/** Build the root and definition contracts using a per-document reference cache. */
-export function importSchema(doc: AnyValiDocument): BaseSchema {
-  const extensions = doc.extensions === undefined ? {} : doc.extensions;
+function validateExtensions(extensions: Record<string, any>): void {
   if (extensions === null || typeof extensions !== "object" || Array.isArray(extensions)) {
     throw new Error("Document extensions must be an object");
   }
@@ -76,6 +74,12 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
       }]);
     }
   }
+}
+
+/** Build the root and definition contracts using a per-document reference cache. */
+export function importSchema(doc: AnyValiDocument): BaseSchema {
+  const extensions = doc.extensions === undefined ? {} : doc.extensions;
+  validateExtensions(extensions);
   const definitions = structuredClone(doc.definitions ?? {});
   const resolvedDefs = new Map<string, BaseSchema>();
 
@@ -86,6 +90,7 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
         `Schema document too deeply nested (max depth ${MAX_IMPORT_DEPTH} exceeded)`
       );
     }
+    validateExtensions(node.extensions === undefined ? {} : node.extensions);
     const d = depth + 1;
     let schema: BaseSchema;
 

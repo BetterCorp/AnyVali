@@ -52,20 +52,7 @@ def import_schema(source: dict[str, Any] | str) -> BaseSchema[Any]:
     assert isinstance(source, dict)
 
     doc = AnyValiDocument.from_dict(source)
-    if not isinstance(doc.extensions, dict):
-        raise ValueError("Document extensions must be an object")
-    for namespace, extension in doc.extensions.items():
-        if not isinstance(extension, dict):
-            raise ValueError(f"Extension namespace must be an object: {namespace}")
-        if extension.get("_criticality", "informational") not in ("informational", "semantic"):
-            raise ValueError(f"Invalid extension criticality: {namespace}")
-        # No semantic extension handlers exist, including language/default fallbacks.
-        if extension.get("_criticality") == "semantic":
-            raise ValidationError([ValidationIssue(
-                code=UNSUPPORTED_EXTENSION,
-                message=f"Unsupported semantic extension namespace: {namespace}",
-                path=["extensions", namespace],
-            )])
+    _validate_extensions(doc.extensions)
 
     # Two-pass definition building to handle recursive refs:
     # Pass 1: Create placeholder RefSchema entries so recursive refs can find them
@@ -85,6 +72,23 @@ def import_schema(source: dict[str, Any] | str) -> BaseSchema[Any]:
     root._imported_extensions = copy.deepcopy(doc.extensions)
 
     return root
+
+
+def _validate_extensions(extensions: Any) -> None:
+    if not isinstance(extensions, dict):
+        raise ValueError("Document extensions must be an object")
+    for namespace, extension in extensions.items():
+        if not isinstance(extension, dict):
+            raise ValueError(f"Extension namespace must be an object: {namespace}")
+        if extension.get("_criticality", "informational") not in ("informational", "semantic"):
+            raise ValueError(f"Invalid extension criticality: {namespace}")
+        # No semantic extension handlers exist, including language/default fallbacks.
+        if extension.get("_criticality") == "semantic":
+            raise ValidationError([ValidationIssue(
+                code=UNSUPPORTED_EXTENSION,
+                message=f"Unsupported semantic extension namespace: {namespace}",
+                path=["extensions", namespace],
+            )])
 
 
 def _parse_coercion(raw: Any) -> CoercionConfig | None:
@@ -166,6 +170,7 @@ def _limit_import_depth(func):
 @_limit_import_depth
 def _import_node(node: dict[str, Any], definitions: dict[str, BaseSchema]) -> BaseSchema:
     """Import a single schema node from its dict representation."""
+    _validate_extensions(node.get("extensions", {}))
     kind = node.get("kind", "")
 
     schema = _build_schema(kind, node, definitions)

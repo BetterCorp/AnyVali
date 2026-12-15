@@ -8,11 +8,11 @@ namespace AnyVali.Interchange;
 /// </summary>
 public static class Importer
 {
-    public static Schema ImportSchema(AnyValiDocument doc)
+    private static void ValidateExtensions(Dictionary<string, object?>? extensions)
     {
-        if (doc.Extensions is null)
+        if (extensions is null)
             throw new InvalidOperationException("Document extensions must be an object");
-        foreach (var (name, extension) in doc.Extensions)
+        foreach (var (name, extension) in extensions)
         {
             if (extension is not Dictionary<string, object?> payload)
                 throw new InvalidOperationException($"Extension namespace must be an object: {name}");
@@ -27,6 +27,11 @@ public static class Importer
                     Path = ["extensions", name],
                 }]);
         }
+    }
+
+    public static Schema ImportSchema(AnyValiDocument doc)
+    {
+        ValidateExtensions(doc.Extensions);
         var extensions = (Dictionary<string, object?>)Schema.DeepCopyDefault(doc.Extensions)!;
         var definitions = (Dictionary<string, object?>)Schema.DeepCopyDefault(
             doc.Definitions ?? new Dictionary<string, object?>())!;
@@ -35,6 +40,12 @@ public static class Importer
         Schema ImportNode(object? nodeObj)
         {
             var node = ToDict(nodeObj);
+            if (node.TryGetValue("extensions", out var nodeExtensions))
+            {
+                if (nodeExtensions is not Dictionary<string, object?> payload)
+                    throw new InvalidOperationException("Node extensions must be an object");
+                ValidateExtensions(payload);
+            }
             var kind = node.TryGetValue("kind", out var k) ? k?.ToString() : null;
 
             Schema schema;

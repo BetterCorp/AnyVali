@@ -27,6 +27,27 @@
 namespace anyvali {
 namespace interchange {
 
+inline void validate_extensions(const nlohmann::json& extensions) {
+    if (!extensions.is_object()) {
+        throw std::runtime_error("Document extensions must be an object");
+    }
+    for (auto it = extensions.begin(); it != extensions.end(); ++it) {
+        const auto& extension = it.value();
+        if (!extension.is_object()) {
+            throw std::runtime_error("Extension namespace must be an object: " + it.key());
+        }
+        if (extension.contains("_criticality")) {
+            const auto& criticality = extension["_criticality"];
+            if (criticality == "semantic") {
+                throw std::runtime_error("unsupported_extension: Unsupported semantic extension namespace: " + it.key());
+            }
+            if (criticality != "informational") {
+                throw std::runtime_error("Invalid extension criticality: " + it.key());
+            }
+        }
+    }
+}
+
 inline std::shared_ptr<Schema> import_node(const nlohmann::json& node);
 
 inline std::shared_ptr<Schema> import_node(const nlohmann::json& node) {
@@ -34,6 +55,7 @@ inline std::shared_ptr<Schema> import_node(const nlohmann::json& node) {
         throw std::runtime_error("Invalid schema node: missing 'kind'");
     }
 
+    if (node.contains("extensions")) validate_extensions(node["extensions"]);
     std::string kind_str = node["kind"].get<std::string>();
     SchemaKind k = string_to_kind(kind_str);
 
@@ -243,6 +265,8 @@ inline AnyValiDocument import_document(const nlohmann::json& doc) {
     if (!doc.contains("anyvaliVersion") || !doc.contains("schemaVersion") || !doc.contains("root")) {
         throw std::runtime_error("Invalid AnyVali document: missing required fields");
     }
+
+    if (doc.contains("extensions")) validate_extensions(doc["extensions"]);
 
     AnyValiDocument result;
     result.anyvali_version = doc["anyvaliVersion"].get<std::string>();

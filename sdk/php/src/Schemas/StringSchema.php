@@ -221,6 +221,10 @@ final class StringSchema extends Schema
             } elseif ($ch === '\\') {
                 $out .= $ch;
                 $escaped = true;
+            } elseif ($ch === '/') {
+                // The portable pattern has no delimiters or flags. Quote PCRE's
+                // delimiter without changing already escaped slashes.
+                $out .= '\\/';
             } elseif ($ch === '[') {
                 $inClass = true;
                 $out .= $ch;

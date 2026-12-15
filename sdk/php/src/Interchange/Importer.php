@@ -49,7 +49,31 @@ final class Importer
      */
     public static function import(AnyValiDocument $doc): Schema
     {
+        self::validateExtensions($doc->extensions);
         return self::importNode($doc->root, $doc->definitions);
+    }
+
+    private static function validateExtensions(mixed $extensions): void
+    {
+        if (!is_array($extensions) || ($extensions !== [] && array_is_list($extensions))) {
+            throw new \RuntimeException('Extensions must be an object');
+        }
+        foreach ($extensions as $namespace => $extension) {
+            if (!is_array($extension) || ($extension !== [] && array_is_list($extension))) {
+                throw new \RuntimeException("Extension namespace must be an object: {$namespace}");
+            }
+            $criticality = array_key_exists('_criticality', $extension) ? $extension['_criticality'] : 'informational';
+            if (!in_array($criticality, ['informational', 'semantic'], true)) {
+                throw new \RuntimeException("Invalid extension criticality: {$namespace}");
+            }
+            if ($criticality === 'semantic') {
+                throw new \AnyVali\ValidationError([new \AnyVali\ValidationIssue(
+                    code: \AnyVali\IssueCodes::UNSUPPORTED_EXTENSION,
+                    message: "Unsupported semantic extension namespace: {$namespace}",
+                    path: ['extensions', $namespace],
+                )]);
+            }
+        }
     }
 
     /**
@@ -90,6 +114,7 @@ final class Importer
         }
         $this->depth++;
         try {
+            self::validateExtensions(array_key_exists('extensions', $node) ? $node['extensions'] : []);
             $kind = $node['kind'] ?? null;
 
             if ($kind === null) {
