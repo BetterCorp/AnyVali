@@ -43,7 +43,7 @@ path was exhaustively verified.
 | C++ | Reference-depth guard; structural recursion and std::regex remain concerns | Follow-up: g++ available, but `nlohmann/json.hpp`, CMake, and CTest unavailable |
 | Dart native / JS | Explicit node-shape checks, import/validation depth limits, bounded regex VM | Dart absent |
 
-Authentication/authorization: [REDACTED]
+Authentication/authorization: this repository supplies validation, not an
 identity or authorization service. The CLI defaults to loopback
 (`cli/cmd/serve.go:36`), while its container explicitly binds all interfaces
 (`cli/Dockerfile:23`); its routes have no authentication. Public deployment needs
