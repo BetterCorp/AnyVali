@@ -282,6 +282,11 @@ public static class Importer
             return schema;
         }
 
+        // Build every definition before returning a usable schema. RefSchema
+        // constructors stay lazy, so self/mutual references do not expand here.
+        foreach (var (name, node) in definitions)
+            resolvedDefs[name] = ImportNode(node);
+
         var root = ImportNode(doc.Root);
         root.ImportedDefinitions = definitions;
         root.ImportedExtensions = extensions;
