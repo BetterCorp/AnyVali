@@ -4,7 +4,7 @@
 using namespace anyvali;
 using json = nlohmann::json;
 
-TEST("import: [REDACTED] schema") {
+TEST("import: basic string schema") {
     json doc = {
         {"anyvaliVersion", "1.0"},
         {"schemaVersion", "1"},
