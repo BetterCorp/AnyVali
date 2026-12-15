@@ -11,26 +11,8 @@ type SensitiveTransform func(path []any, value any) (any, error)
 
 // SafeParseEncrypted validates storage data while treating sensitive values as opaque envelopes.
 func SafeParseEncrypted(schema Schema, data any) ParseResult {
-	projected, err := encryptedSchema(schema)
-	if err != nil {
-		return ParseResult{Success: false, Issues: []ValidationIssue{{
-			Code: IssueUnsupportedSchemaKind, Message: err.Error(),
-		}}}
-	}
-	return projected.SafeParse(data)
-}
-
-func encryptedSchema(schema Schema) (Schema, error) {
-	doc, err := Export(schema, Portable)
-	if err != nil {
-		return nil, err
-	}
-	// Keep references intact and project each named definition once.
-	doc.Root = encryptedNode(doc.Root)
-	for name, node := range doc.Definitions {
-		doc.Definitions[name] = encryptedNode(node)
-	}
-	return Import(doc)
+	projected := make(encryptedProjection).project(schema)
+	return projected.schema.SafeParse(data)
 }
 
 // Encrypt parses plaintext, transforms sensitive values, and validates the storage result.
@@ -63,66 +45,97 @@ func Decrypt(schema Schema, data any, transform SensitiveTransform) (any, error)
 	return schema.Parse(plain)
 }
 
-func encryptedNode(node map[string]any) map[string]any {
-	if meta, ok := node["metadata"].(map[string]any); ok && meta["sensitive"] == true {
-		kind, _ := node["kind"].(string)
-		marker := map[string]any{"kind": "string", "startsWith": encryptedPrefix, "minLength": len(encryptedPrefix) + 1}
-		if kind == "optional" || kind == "nullable" {
-			return map[string]any{"kind": kind, "schema": marker}
+// opaque propagates only along edges that pass the same value through.
+type projectedNode struct {
+	schema Schema
+	opaque bool
+}
+
+// Key by reference occurrence, not by name: separately imported graphs can
+// reuse names, and each occurrence has its own metadata and modifiers.
+type encryptedProjection map[*RefSchema]projectedNode
+
+func (p encryptedProjection) project(schema Schema) projectedNode {
+	if marker, ok := schema.(interface{ isSensitive() bool }); ok && marker.isSensitive() {
+		var envelope Schema = String().StartsWith(encryptedPrefix).MinLength(len(encryptedPrefix) + 1)
+		switch schema.(type) {
+		case *OptionalSchema:
+			envelope = Optional(envelope)
+		case *NullableSchema:
+			envelope = Nullable(envelope)
 		}
-		return marker
+		return projectedNode{schema: envelope, opaque: true}
 	}
 
-	out := make(map[string]any, len(node))
-	for k, v := range node {
-		out[k] = v
-	}
-	kind, _ := node["kind"].(string)
-	switch kind {
-	case "array":
-		projectChild(out, node, "items", "item")
-	case "tuple":
-		projectList(out, node, "items", "elements")
-	case "object":
-		if props, ok := node["properties"].(map[string]any); ok {
-			projected := make(map[string]any, len(props))
-			for k, v := range props {
-				projected[k] = encryptedNode(v.(map[string]any))
-			}
-			out["properties"] = projected
+	// Copy only the containers whose children change. Leave the plaintext
+	// graph intact, and never descend through an opaque parent.
+	switch s := schema.(type) {
+	case *RefSchema:
+		if previous, ok := p[s]; ok {
+			return previous
 		}
-	case "record":
-		projectChild(out, node, "value", "values", "valueSchema")
-	case "union":
-		projectList(out, node, "variants", "schemas")
-	case "intersection":
-		projectList(out, node, "allOf", "schemas")
-	case "optional", "nullable":
-		projectChild(out, node, "schema", "inner")
+		ref := *s
+		p[s] = projectedNode{schema: &ref} // bind recursive references before descending
+		target := p.project(s.resolved)
+		ref.resolved = target.schema
+		if target.opaque {
+			ref.coercions = nil
+		}
+		p[s] = projectedNode{schema: &ref, opaque: target.opaque}
+		return p[s]
+	case *OptionalSchema:
+		wrapper := *s
+		child := p.project(s.inner)
+		wrapper.inner = child.schema
+		if child.opaque {
+			wrapper.coercions = nil
+		}
+		return projectedNode{schema: &wrapper, opaque: child.opaque}
+	case *NullableSchema:
+		wrapper := *s
+		child := p.project(s.inner)
+		wrapper.inner = child.schema
+		if child.opaque {
+			wrapper.coercions = nil
+		}
+		return projectedNode{schema: &wrapper, opaque: child.opaque}
+	case *ObjectSchema:
+		obj := *s
+		obj.properties = make(map[string]Schema, len(s.properties))
+		for key, child := range s.properties {
+			obj.properties[key] = p.project(child).schema
+		}
+		schema = &obj
+	case *ArraySchema:
+		array := *s
+		array.item = p.project(s.item).schema
+		schema = &array
+	case *RecordSchema:
+		record := *s
+		record.valueSchema = p.project(s.valueSchema).schema
+		schema = &record
+	case *TupleSchema:
+		tuple := *s
+		tuple.items = p.projectList(s.items)
+		schema = &tuple
+	case *UnionSchema:
+		union := *s
+		union.schemas = p.projectList(s.schemas)
+		schema = &union
+	case *IntersectionSchema:
+		intersection := *s
+		intersection.schemas = p.projectList(s.schemas)
+		schema = &intersection
+	}
+	return projectedNode{schema: schema}
+}
+
+func (p encryptedProjection) projectList(children []Schema) []Schema {
+	out := make([]Schema, len(children))
+	for i, child := range children {
+		out[i] = p.project(child).schema
 	}
 	return out
-}
-
-func projectChild(out, node map[string]any, keys ...string) {
-	for _, key := range keys {
-		if child, ok := node[key].(map[string]any); ok {
-			out[key] = encryptedNode(child)
-			return
-		}
-	}
-}
-
-func projectList(out, node map[string]any, keys ...string) {
-	for _, key := range keys {
-		if children, ok := node[key].([]any); ok {
-			projected := make([]any, len(children))
-			for i, child := range children {
-				projected[i] = encryptedNode(child.(map[string]any))
-			}
-			out[key] = projected
-			return
-		}
-	}
 }
 
 func transformSensitive(schema Schema, value any, path []any, mode string, transform SensitiveTransform, cache map[string]any) (any, error) {

@@ -102,3 +102,102 @@ func TestSensitiveDefinitionRoundTrip(t *testing.T) {
 		t.Fatal("expected definition metadata to survive the round trip")
 	}
 }
+
+func TestEncryptedProjectionStopsAtOpaqueParent(t *testing.T) {
+	// Each imported document owns its definition names.
+	field := func(kind string) Schema {
+		t.Helper()
+		schema, err := Import(&Document{
+			Root: map[string]any{"kind": "ref", "ref": "#/definitions/Item",
+				"metadata": map[string]any{"title": "Item label"}},
+			Definitions: map[string]map[string]any{"Item": {"kind": kind}},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return schema
+	}
+	group := Object(map[string]Schema{"count": field("int")}).
+		Describe("Group", DescribeOpts{Sensitive: true})
+	schema := Tuple(group, field("string"))
+	projection := make(encryptedProjection)
+	doc, err := Export(projection.project(schema).schema, Portable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(projection) != 1 || doc.Definitions["Item"]["kind"] != "string" {
+		t.Fatal("only the visible reference should participate in storage validation")
+	}
+	ref := doc.Root["elements"].([]any)[1].(map[string]any)
+	if ref["ref"] != "#/definitions/Item" || ref["metadata"].(map[string]any)["title"] != "Item label" {
+		t.Fatal("expected the visible reference name and metadata")
+	}
+	stored, err := Encrypt(schema, []any{map[string]any{"count": 3}, "label"}, func(path []any, value any) (any, error) {
+		if len(path) != 1 || path[0] != 0 {
+			t.Fatal("expected the group as a single value")
+		}
+		return "encrypted:Group", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := stored.([]any); got[0] != "encrypted:Group" || got[1] != "label" {
+		t.Fatal("expected an opaque group and an ordinary label")
+	}
+}
+
+func TestEncryptedTransparentPathPreservesBytes(t *testing.T) {
+	schema, err := ImportJSON([]byte(`{
+		"anyvaliVersion":"1.0", "schemaVersion":"1.1", "extensions":{},
+		"root":{"kind":"ref","ref":"#/definitions/Label","coerce":"trim"},
+		"definitions":{
+			"Label":{"kind":"optional","coerce":"lower","schema":{
+				"kind":"nullable","coerce":"upper","schema":{
+					"kind":"ref","ref":"#/definitions/Text","coerce":"lower"
+				}
+			}},
+			"Text":{"kind":"string","metadata":{"sensitive":true}}
+		}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const envelope = "encrypted:AbC+/É= "
+	stored, err := Encrypt(schema, " Sample ", func(_ []any, value any) (any, error) {
+		if value != "sample" {
+			t.Fatal("expected normalized plaintext")
+		}
+		return envelope, nil
+	})
+	if err != nil || stored != envelope {
+		t.Fatalf("expected unchanged storage bytes, err=%v", err)
+	}
+	if checked := SafeParseEncrypted(schema, envelope); !checked.Success || checked.Data != envelope {
+		t.Fatal("storage validation must preserve every byte")
+	}
+	plain, err := Decrypt(schema, stored, func(_ []any, value any) (any, error) {
+		if value != envelope {
+			t.Fatal("expected original bytes at the inverse transform")
+		}
+		return " Sample ", nil
+	})
+	if err != nil || plain != "sample" {
+		t.Fatalf("expected normalized plaintext after decryption, err=%v", err)
+	}
+}
+
+func TestEncryptedOrdinaryReferenceNormalization(t *testing.T) {
+	schema, err := ImportJSON([]byte(`{
+		"anyvaliVersion":"1.0", "schemaVersion":"1.1", "extensions":{},
+		"root":{"kind":"optional","coerce":"trim","schema":{
+			"kind":"ref","ref":"#/definitions/Label","coerce":"lower"
+		}},
+		"definitions":{"Label":{"kind":"string"}}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := SafeParseEncrypted(schema, " Sample "); !got.Success || got.Data != "sample" {
+		t.Fatal("ordinary wrappers and references should still normalize")
+	}
+}
