@@ -11,13 +11,26 @@ type SensitiveTransform func(path []any, value any) (any, error)
 
 // SafeParseEncrypted validates storage data while treating sensitive values as opaque envelopes.
 func SafeParseEncrypted(schema Schema, data any) ParseResult {
-	projected, err := Import(&Document{Root: encryptedNode(schema.ToNode())})
+	projected, err := encryptedSchema(schema)
 	if err != nil {
 		return ParseResult{Success: false, Issues: []ValidationIssue{{
 			Code: IssueUnsupportedSchemaKind, Message: err.Error(),
 		}}}
 	}
 	return projected.SafeParse(data)
+}
+
+func encryptedSchema(schema Schema) (Schema, error) {
+	doc, err := Export(schema, Portable)
+	if err != nil {
+		return nil, err
+	}
+	// Keep references intact and project each named definition once.
+	doc.Root = encryptedNode(doc.Root)
+	for name, node := range doc.Definitions {
+		doc.Definitions[name] = encryptedNode(node)
+	}
+	return Import(doc)
 }
 
 // Encrypt parses plaintext, transforms sensitive values, and validates the storage result.

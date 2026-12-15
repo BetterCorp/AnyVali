@@ -43,3 +43,62 @@ func TestSensitiveDataRoundTripAndValidation(t *testing.T) {
 		t.Fatal("broken envelope should fail")
 	}
 }
+
+func TestSensitiveDefinitionRoundTrip(t *testing.T) {
+	schema, err := ImportJSON([]byte(`{
+		"anyvaliVersion":"1.0", "schemaVersion":"1.1", "extensions":{},
+		"root":{"kind":"object","properties":{
+			"count":{"kind":"ref","ref":"#/definitions/Count"}
+		}},
+		"definitions":{"Count":{"kind":"int","metadata":{"sensitive":true,"title":"Count"}}}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	calls := 0
+	checkPath := func(path []any) {
+		t.Helper()
+		calls++
+		if len(path) != 1 || path[0] != "count" {
+			t.Fatalf("unexpected transform path %v", path)
+		}
+	}
+	plain := map[string]any{"count": int64(3)}
+	stored, err := Encrypt(schema, plain, func(path []any, value any) (any, error) {
+		checkPath(path)
+		if value != plain["count"] {
+			t.Fatal("expected the original count")
+		}
+		return "encrypted:sample", nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || !SafeParseEncrypted(schema, stored).Success {
+		t.Fatal("expected one transform and valid storage data")
+	}
+	decoded, err := Decrypt(schema, stored, func(path []any, value any) (any, error) {
+		checkPath(path)
+		if value != "encrypted:sample" {
+			t.Fatal("expected the stored marker")
+		}
+		return plain["count"], nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := decoded.(map[string]any)
+	if calls != 2 || !ok || result["count"] != plain["count"] {
+		t.Fatal("expected one inverse transform and the original count")
+	}
+
+	doc, err := Export(schema, Portable)
+	if err != nil {
+		t.Fatal(err)
+	}
+	meta, _ := doc.Definitions["Count"]["metadata"].(map[string]any)
+	if meta["sensitive"] != true || meta["title"] != "Count" {
+		t.Fatal("expected definition metadata to survive the round trip")
+	}
+}
