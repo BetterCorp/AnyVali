@@ -44,6 +44,10 @@ final class AnyValiDocument
      */
     public static function fromArray(array $data): self
     {
+        if (array_key_exists('extensions', $data) && !is_array($data['extensions'])
+            && !$data['extensions'] instanceof \stdClass) {
+            throw new \RuntimeException('Extensions must be an object');
+        }
         return new self(
             anyvaliVersion: $data['anyvaliVersion'] ?? '1.0',
             schemaVersion: $data['schemaVersion'] ?? '1',
@@ -55,7 +59,68 @@ final class AnyValiDocument
 
     public static function fromJson(string $json): self
     {
+        $raw = json_decode($json, false, 512, JSON_THROW_ON_ERROR);
+        if (!$raw instanceof \stdClass) {
+            throw new \RuntimeException('Document must be an object');
+        }
         $data = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        if (property_exists($raw, 'extensions')) {
+            $data['extensions'] = (array)self::jsonExtensions($raw->extensions);
+        }
+        if (isset($raw->root) && $raw->root instanceof \stdClass) {
+            self::preserveNodeExtensions($data['root'], $raw->root);
+        }
+        foreach ($raw->definitions ?? [] as $name => $node) {
+            if ($node instanceof \stdClass) {
+                self::preserveNodeExtensions($data['definitions'][$name], $node);
+            }
+        }
         return self::fromArray($data);
+    }
+
+    private static function jsonExtensions(mixed $extensions): \stdClass
+    {
+        if (!$extensions instanceof \stdClass) {
+            throw new \RuntimeException('Extensions must be an object');
+        }
+        foreach ($extensions as $namespace => $payload) {
+            if (!$payload instanceof \stdClass) {
+                throw new \RuntimeException("Extension namespace must be an object: {$namespace}");
+            }
+        }
+        return $extensions;
+    }
+
+    /** Keep extension objects intact without changing defaults/literal/metadata data. */
+    private static function preserveNodeExtensions(array &$node, \stdClass $raw): void
+    {
+        if (property_exists($raw, 'extensions')) {
+            $node['extensions'] = self::jsonExtensions($raw->extensions);
+        }
+        $single = match ($node['kind'] ?? '') {
+            'array' => ['items', 'item', 'array.items'],
+            'record' => ['values', 'valueSchema'],
+            'optional', 'nullable' => ['schema'],
+            default => [],
+        };
+        foreach ($single as $key) {
+            if (isset($raw->$key) && $raw->$key instanceof \stdClass) {
+                self::preserveNodeExtensions($node[$key], $raw->$key);
+            }
+        }
+        $lists = match ($node['kind'] ?? '') {
+            'object' => ['properties'],
+            'tuple' => ['elements'],
+            'union' => ['variants', 'schemas', 'union.variants'],
+            'intersection' => ['allOf'],
+            default => [],
+        };
+        foreach ($lists as $key) {
+            foreach ($raw->$key ?? [] as $name => $child) {
+                if ($child instanceof \stdClass) {
+                    self::preserveNodeExtensions($node[$key][$name], $child);
+                }
+            }
+        }
     }
 }
