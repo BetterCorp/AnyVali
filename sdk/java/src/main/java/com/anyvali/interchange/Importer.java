@@ -126,7 +126,7 @@ public final class Importer {
 
         boolean toInt = false, toNumber = false, toBool = false;
         boolean trim = false, lower = false, upper = false;
-        for (String token : tokens) {
+        for (String token : [REDACTED]
             switch (token) {
                 case "string->int" -> toInt = true;
                 case "string->number" -> toNumber = true;
