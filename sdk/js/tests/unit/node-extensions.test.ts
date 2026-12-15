@@ -14,7 +14,7 @@ describe("node extension criticality", () => {
 
   it.each([
     [{ kind: "array", items: { kind: "string", extensions: { vendor: { _criticality: "semantic" } } } }, ["root", "items", "extensions", "vendor"]],
-    [{ kind: "object", properties: { password: [REDACTED]
+    [{ kind: "object", properties: { password: { kind: "string", extensions: { vendor: { _criticality: "semantic" } } } } }, ["root", "properties", "password", "extensions", "vendor"]],
     [{ kind: "tuple", elements: [{ kind: "string", extensions: { vendor: { _criticality: "semantic" } } }] }, ["root", "elements", 0, "extensions", "vendor"]],
     [{ kind: "optional", inner: { kind: "string", extensions: { vendor: { _criticality: "semantic" } } } }, ["root", "inner", "extensions", "vendor"]],
     [{ kind: "record", valueSchema: { kind: "string", extensions: { vendor: { _criticality: "semantic" } } } }, ["root", "valueSchema", "extensions", "vendor"]],
