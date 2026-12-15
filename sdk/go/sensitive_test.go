@@ -2,20 +2,127 @@ package anyvali
 
 import (
 	"encoding/json"
+	"errors"
+	"reflect"
 	"testing"
 )
+
+// Both wrappers implement the public Schema interface, but neither exposes
+// its children to the concrete-type traversal used by sensitive transforms.
+type sensitivePublicWrapper struct{ Schema }
+type sensitiveObjectWrapper struct{ *ObjectSchema }
+
+func TestSensitiveRejectsUnsupportedSchemaWrappers(t *testing.T) {
+	object := Object(map[string]Schema{
+		"secret": [REDACTED]
+	})
+	wrapped := sensitivePublicWrapper{object}
+	field := wrapped.ToNode()["properties"].(map[string]any)["secret"].(map[string]any)
+	if field["metadata"].(map[string]any)["sensitive"] != true {
+		t.Fatal("wrapper must expose the sensitive field in ToNode")
+	}
+	plain := map[string]any{"secret": [REDACTED]
+	tests := []struct {
+		name   string
+		schema Schema
+		data   any
+	}{
+		{"public wrapper", wrapped, plain},
+		{"embedded object", sensitiveObjectWrapper{object}, plain},
+		{"object", Object(map[string]Schema{"child": wrapped}), map[string]any{"child": plain}},
+		{"array", Array(wrapped), []any{plain}},
+		{"empty array", Array(wrapped), []any{}},
+		{"tuple", Tuple(wrapped), []any{plain}},
+		{"record", Record(wrapped), map[string]any{"child": plain}},
+		{"optional", Optional(wrapped), plain},
+		{"absent optional", Object(map[string]Schema{"child": Optional(wrapped)}), map[string]any{}},
+		{"nullable", Nullable(wrapped), plain},
+		{"null nullable", Nullable(wrapped), nil},
+		{"reference", newRefSchema("#/definitions/Wrapped").Resolve(wrapped), plain},
+		{"union", Union(Any(), wrapped), plain},
+		{"intersection", Intersection(wrapped, Any()), plain},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// These schemas remain valid for ordinary parsing.
+			if _, err := tt.schema.Parse(tt.data); err != nil {
+				t.Fatalf("ordinary parse failed: %v", err)
+			}
+			for _, operation := range []struct {
+				name string
+				run  func(Schema, any, SensitiveTransform) (any, error)
+			}{{"encrypt", Encrypt}, {"decrypt", Decrypt}} {
+				t.Run(operation.name, func(t *testing.T) {
+					transform := func([]any, any) (any, error) {
+						t.Fatal("unsupported schemas must fail before invoking the transform")
+						return nil, nil
+					}
+					got, err := operation.run(tt.schema, tt.data, transform)
+					var validation *ValidationError
+					if got != nil || !errors.As(err, &validation) || len(validation.Issues) != 1 ||
+						validation.Issues[0].Code != IssueUnsupportedSchemaKind {
+						t.Fatalf("expected unsupported-schema error and no data, got %v, %v", got, err)
+					}
+				})
+			}
+			checked := SafeParseEncrypted(tt.schema, tt.data)
+			if checked.Success || checked.Data != nil || len(checked.Issues) != 1 ||
+				checked.Issues[0].Code != IssueUnsupportedSchemaKind {
+				t.Fatalf("encrypted validation must reject unsupported schemas: %+v", checked)
+			}
+		})
+	}
+}
+
+func TestSensitiveSupportedTransparentWrappers(t *testing.T) {
+	object := Object(map[string]Schema{
+		"secret": [REDACTED]
+		"label":  String(),
+	})
+	// The graph check must also handle recursive references without looping.
+	ref := newRefSchema("#/definitions/Object").Resolve(object)
+	object.properties["next"] = Optional(ref)
+	schema := Optional(Nullable(ref))
+	plain := map[string]any{"secret": [REDACTED]
+	stored := map[string]any{"secret": [REDACTED]
+	calls := 0
+	encrypt := func(path []any, value any) (any, error) {
+		calls++
+		if !reflect.DeepEqual(path, []any{"secret"}) || value != "plaintext" {
+			t.Fatalf("unexpected sensitive value at %v: %v", path, value)
+		}
+		return "encrypted:sample", nil
+	}
+	got, err := Encrypt(schema, plain, encrypt)
+	if err != nil || !reflect.DeepEqual(got, stored) || calls != 1 {
+		t.Fatalf("expected one transform through supported wrappers: %v, %v (calls=%d)", got, err, calls)
+	}
+	got, err = Decrypt(schema, got, func(path []any, value any) (any, error) {
+		calls++
+		if !reflect.DeepEqual(path, []any{"secret"}) || value != "encrypted:sample" {
+			t.Fatalf("unexpected encrypted value at %v: %v", path, value)
+		}
+		return "plaintext", nil
+	})
+	if err != nil || !reflect.DeepEqual(got, plain) || calls != 2 {
+		t.Fatalf("expected original data through supported wrappers: %v, %v (calls=%d)", got, err, calls)
+	}
+	if got, err := Encrypt(schema, nil, encrypt); err != nil || got != nil || calls != 2 {
+		t.Fatalf("expected null without transformation: %v, %v (calls=%d)", got, err, calls)
+	}
+}
 
 func TestSensitiveDataRoundTripAndValidation(t *testing.T) {
 	sensitive := DescribeOpts{Sensitive: true}
 	schema := Object(map[string]Schema{
 		"name":    String(),
-		"secret":  String().Describe("secret", sensitive),
-		"profile": Object(map[string]Schema{"token": String()}).Describe("profile", sensitive),
+		"secret":  [REDACTED]
+		"profile": Object(map[string]Schema{"token": [REDACTED]
 		"aliases": Array(String().Describe("alias", sensitive)),
 	})
 	plain := map[string]any{
-		"name": "Ada", "secret": "abc",
-		"profile": map[string]any{"token": "xyz"}, "aliases": []any{"one", "two"},
+		"name": "Ada", "secret": [REDACTED]
+		"profile": map[string]any{"token": [REDACTED]
 	}
 	enc := func(_ []any, value any) (any, error) {
 		b, _ := json.Marshal(value)
@@ -36,7 +143,7 @@ func TestSensitiveDataRoundTripAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := json.Marshal(decrypted); string(got) != `{"aliases":["one","two"],"name":"Ada","profile":{"token":"xyz"},"secret":"abc"}` {
+	if got, _ := json.Marshal(decrypted); string(got) != `{"aliases":["one","two"],"name":"Ada","profile":{"token":[REDACTED]
 		t.Fatalf("unexpected round trip: %s", got)
 	}
 	if _, err := Encrypt(schema, plain, func([]any, any) (any, error) { return "broken", nil }); err == nil {
