@@ -10,6 +10,8 @@ module AnyVali
       def import(doc)
         doc = JSON.parse(doc) if doc.is_a?(String)
 
+        validate_extensions(doc.fetch("extensions", {}))
+
         # Build definitions first (needed for refs)
         definitions = {}
         if doc["definitions"]
@@ -28,7 +30,28 @@ module AnyVali
         schema
       end
 
+      def validate_extensions(extensions)
+        raise ArgumentError, "Document extensions must be an object" unless extensions.is_a?(Hash)
+        extensions.each do |namespace, extension|
+          unless extension.is_a?(Hash)
+            raise ArgumentError, "Extension namespace must be an object: #{namespace}"
+          end
+          criticality = extension.fetch("_criticality", "informational")
+          unless ["informational", "semantic"].include?(criticality)
+            raise ArgumentError, "Invalid extension criticality: #{namespace}"
+          end
+          if criticality == "semantic"
+            raise ValidationError.new([ValidationIssue.new(
+              code: IssueCodes::UNSUPPORTED_EXTENSION,
+              message: "Unsupported semantic extension namespace: #{namespace}",
+              path: ["extensions", namespace]
+            )])
+          end
+        end
+      end
+
       def node_to_schema(node)
+        validate_extensions(node.fetch("extensions", {}))
         kind = node["kind"]
 
         schema = case kind

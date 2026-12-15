@@ -22,6 +22,7 @@ pub fn import_from_value(value: &Value) -> Result<(Box<dyn Schema>, ParseContext
 
 /// Import an AnyValiDocument, returning the root schema and a context with definitions.
 pub fn import_document(doc: &AnyValiDocument) -> Result<(Box<dyn Schema>, ParseContext), String> {
+    validate_extensions(&doc.extensions)?;
     // First pass: import all definitions
     let mut definitions: HashMap<String, Box<dyn Schema>> = HashMap::new();
     for (name, node) in &doc.definitions {
@@ -36,11 +37,31 @@ pub fn import_document(doc: &AnyValiDocument) -> Result<(Box<dyn Schema>, ParseC
     Ok((root, ctx))
 }
 
+fn validate_extensions(extensions: &serde_json::Map<String, Value>) -> Result<(), String> {
+    for (namespace, raw) in extensions {
+        let extension = raw.as_object()
+            .ok_or_else(|| format!("Extension namespace must be an object: {}", namespace))?;
+        if let Some(criticality) = extension.get("_criticality") {
+            match criticality.as_str() {
+                Some("informational") => {},
+                Some("semantic") => return Err(format!(
+                    "unsupported_extension: Unsupported semantic extension namespace: {}", namespace)),
+                _ => return Err(format!("Invalid extension criticality: {}", namespace)),
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Import a single schema node from its JSON representation.
 pub fn import_node(node: &Value) -> Result<Box<dyn Schema>, String> {
     let obj = node
         .as_object()
         .ok_or_else(|| "Schema node must be an object".to_string())?;
+    if let Some(raw) = obj.get("extensions") {
+        let extensions = raw.as_object().ok_or("Node extensions must be an object")?;
+        validate_extensions(extensions)?;
+    }
     let kind = obj
         .get("kind")
         .and_then(|v| v.as_str())

@@ -51,4 +51,11 @@ if(ANYVALI_BUILD_TESTS)
     )
 
     add_test(NAME anyvali_tests COMMAND anyvali_tests)
+
+    # Exercise this change's import regressions without adding the unrelated
+    # pre-existing security suite to the CI baseline.
+    add_test(NAME anyvali_document_extension_tests COMMAND anyvali_tests
+        "import: document extension criticality fails closed")
+    add_test(NAME anyvali_nested_extension_tests COMMAND anyvali_tests
+        "import: nested semantic extension fails closed")
 endif()

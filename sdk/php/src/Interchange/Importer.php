@@ -49,7 +49,68 @@ final class Importer
      */
     public static function import(AnyValiDocument $doc): Schema
     {
-        return self::importNode($doc->root, $doc->definitions);
+        self::validateExtensions($doc->extensions);
+        $importer = new self();
+        // Validate unused definitions without populating the reference cache.
+        // Pre-resolving them can collapse a long reference chain and bypass the
+        // import depth bound when the root is imported afterwards.
+        foreach ($doc->definitions as $node) {
+            self::validateNodeExtensions($node);
+        }
+        return $importer->node($doc->root, $doc->definitions);
+    }
+
+    private static function validateExtensions(mixed $extensions): void
+    {
+        if ($extensions instanceof \stdClass) $extensions = get_object_vars($extensions);
+        // Native PHP arrays represent namespace maps, including numeric names.
+        // JSON arrays are rejected before object identity is converted.
+        if (!is_array($extensions)) {
+            throw new \RuntimeException('Extensions must be an object');
+        }
+        foreach ($extensions as $namespace => $extension) {
+            $object = $extension instanceof \stdClass;
+            if ($object) $extension = get_object_vars($extension);
+            if (!is_array($extension) || (!$object && $extension !== [] && array_is_list($extension))) {
+                throw new \RuntimeException("Extension namespace must be an object: {$namespace}");
+            }
+            $criticality = array_key_exists('_criticality', $extension) ? $extension['_criticality'] : 'informational';
+            if (!in_array($criticality, ['informational', 'semantic'], true)) {
+                throw new \RuntimeException("Invalid extension criticality: {$namespace}");
+            }
+            if ($criticality === 'semantic') {
+                throw new \AnyVali\ValidationError([new \AnyVali\ValidationIssue(
+                    code: \AnyVali\IssueCodes::UNSUPPORTED_EXTENSION,
+                    message: "Unsupported semantic extension namespace: {$namespace}",
+                    path: ['extensions', (string)$namespace],
+                )]);
+            }
+        }
+    }
+
+    /** Validate extension declarations in every inline schema position. */
+    private static function validateNodeExtensions(mixed $node, int $depth = 0): void
+    {
+        if (!is_array($node)) {
+            throw new \RuntimeException('Invalid schema node: expected an array');
+        }
+        if ($depth >= self::MAX_DEPTH) {
+            throw new \RuntimeException('Maximum schema import depth exceeded');
+        }
+        self::validateExtensions(array_key_exists('extensions', $node) ? $node['extensions'] : []);
+        $children = match ($node['kind'] ?? null) {
+            'array' => [$node['items'] ?? $node['item'] ?? $node['array.items'] ?? ['kind' => 'any']],
+            'tuple' => $node['elements'] ?? $node['items'] ?? [],
+            'object' => array_values($node['properties'] ?? []),
+            'record' => [array_key_exists('values', $node) ? $node['values'] : ($node['valueSchema'] ?? null)],
+            'union' => $node['variants'] ?? $node['schemas'] ?? $node['union.variants'] ?? [],
+            'intersection' => $node['allOf'] ?? [],
+            'optional', 'nullable' => [$node['schema'] ?? $node['inner'] ?? ['kind' => 'any']],
+            default => [],
+        };
+        foreach ($children as $child) {
+            self::validateNodeExtensions($child, $depth + 1);
+        }
     }
 
     /**
@@ -90,6 +151,7 @@ final class Importer
         }
         $this->depth++;
         try {
+            self::validateExtensions(array_key_exists('extensions', $node) ? $node['extensions'] : []);
             $kind = $node['kind'] ?? null;
 
             if ($kind === null) {

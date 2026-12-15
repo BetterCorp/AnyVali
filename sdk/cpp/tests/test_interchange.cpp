@@ -513,3 +513,39 @@ TEST("import: default unknown keys is strip") {
     ASSERT(result.success);
     ASSERT(result.value == json::object({{"name", "Alice"}}));
 }
+
+TEST("import: document extension criticality fails closed") {
+    for (const auto& name : {"vendor", "cpp", "default"}) {
+        json doc = {{"anyvaliVersion", "1.0"}, {"schemaVersion", "1.1"},
+                    {"root", {{"kind", "string"}}}, {"extensions", json::object()}};
+        doc["extensions"][name] = {{"_criticality", "semantic"}};
+        bool rejected = false;
+        try { import_schema(doc); }
+        catch (const std::runtime_error& error) {
+            rejected = std::string(error.what()).find("unsupported_extension") != std::string::npos;
+        }
+        ASSERT(rejected);
+        for (const auto& invalid : {json(nullptr), json(true), json("unknown")}) {
+            doc["extensions"][name] = {{"_criticality", invalid}};
+            rejected = false;
+            try { import_schema(doc); } catch (const std::runtime_error&) { rejected = true; }
+            ASSERT(rejected);
+        }
+        for (const auto& extension : {json::object(), json{{"_criticality", "informational"}}}) {
+            doc["extensions"][name] = extension;
+            ASSERT(import_schema(doc).root != nullptr);
+        }
+    }
+}
+
+TEST("import: nested semantic extension fails closed") {
+    json child = {{"kind", "string"}, {"extensions", {{"vendor", {{"_criticality", "semantic"}}}}}};
+    json doc = {{"anyvaliVersion", "1.0"}, {"schemaVersion", "1.1"},
+                {"root", {{"kind", "array"}, {"items", child}}}};
+    bool rejected = false;
+    try { import_schema(doc); }
+    catch (const std::runtime_error& error) {
+        rejected = std::string(error.what()).find("unsupported_extension") != std::string::npos;
+    }
+    ASSERT(rejected);
+}
