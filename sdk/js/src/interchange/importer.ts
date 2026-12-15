@@ -53,7 +53,7 @@ import type { StringFormat, UnknownKeyMode } from "../types.js";
  */
 const MAX_IMPORT_DEPTH = 512;
 
-function validateExtensions(extensions: Record<string, any>): void {
+function validateExtensions(extensions: Record<string, any>, path: (string | number)[] = []): void {
   if (extensions === null || typeof extensions !== "object" || Array.isArray(extensions)) {
     throw new Error("Document extensions must be an object");
   }
@@ -70,7 +70,7 @@ function validateExtensions(extensions: Record<string, any>): void {
       throw new ValidationError([{
         code: ISSUE_CODES.UNSUPPORTED_EXTENSION,
         message: `Unsupported semantic extension namespace: ${namespace}`,
-        path: ["extensions", namespace],
+        path: [...path, "extensions", namespace],
       }]);
     }
   }
@@ -84,13 +84,13 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
   const resolvedDefs = new Map<string, BaseSchema>();
 
   /** Build one node without expanding referenced definitions recursively. */
-  function importNode(node: any, depth: number = 0): BaseSchema {
+  function importNode(node: any, depth: number = 0, path: (string | number)[] = ["root"]): BaseSchema {
     if (depth > MAX_IMPORT_DEPTH) {
       throw new Error(
         `Schema document too deeply nested (max depth ${MAX_IMPORT_DEPTH} exceeded)`
       );
     }
-    validateExtensions(node.extensions === undefined ? {} : node.extensions);
+    validateExtensions(node.extensions === undefined ? {} : node.extensions, path);
     const d = depth + 1;
     let schema: BaseSchema;
 
@@ -184,7 +184,7 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
       }
 
       case "array": {
-        let s = new ArraySchema(importNode(node.items, d));
+        let s = new ArraySchema(importNode(node.items, d, [...path, "items"]));
         if (node.minItems !== undefined) s = s.minItems(node.minItems);
         if (node.maxItems !== undefined) s = s.maxItems(node.maxItems);
         schema = s;
@@ -195,7 +195,7 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
         // Corpus uses "elements", our export uses "items"
         const elements = node.elements ?? node.items;
         schema = new TupleSchema(
-          elements.map((i: any) => importNode(i, d))
+          elements.map((i: any, index: number) => importNode(i, d, [...path, node.elements != null ? "elements" : "items", index]))
         );
         break;
       }
@@ -206,7 +206,7 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
         for (const [key, propNode] of Object.entries(
           node.properties ?? {}
         )) {
-          let propSchema = importNode(propNode, d);
+          let propSchema = importNode(propNode, d, [...path, "properties", key]);
           if (!requiredSet.has(key) && !(propSchema as any)._isOptionalWrapper) {
             propSchema = new OptionalSchema(propSchema);
           }
@@ -229,20 +229,20 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
       case "record": {
         // Corpus uses "values", our export uses "valueSchema"
         const valueNode = node.values ?? node.valueSchema;
-        schema = new RecordSchema(importNode(valueNode, d));
+        schema = new RecordSchema(importNode(valueNode, d, [...path, node.values != null ? "values" : "valueSchema"]));
         break;
       }
 
       case "union": {
         schema = new UnionSchema(
-          node.variants.map((v: any) => importNode(v, d))
+          node.variants.map((v: any, index: number) => importNode(v, d, [...path, "variants", index]))
         );
         break;
       }
 
       case "intersection": {
         schema = new IntersectionSchema(
-          node.allOf.map((s: any) => importNode(s, d))
+          node.allOf.map((s: any, index: number) => importNode(s, d, [...path, "allOf", index]))
         );
         break;
       }
@@ -250,14 +250,14 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
       case "optional": {
         // Corpus uses "schema", our export uses "inner"
         const innerNode = node.schema ?? node.inner;
-        schema = new OptionalSchema(importNode(innerNode, d));
+        schema = new OptionalSchema(importNode(innerNode, d, [...path, node.schema != null ? "schema" : "inner"]));
         break;
       }
 
       case "nullable": {
         // Corpus uses "schema", our export uses "inner"
         const innerNode = node.schema ?? node.inner;
-        schema = new NullableSchema(importNode(innerNode, d));
+        schema = new NullableSchema(importNode(innerNode, d, [...path, node.schema != null ? "schema" : "inner"]));
         break;
       }
 
@@ -272,7 +272,7 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
           if (!defNode) {
             throw new Error(`Unresolved definition: ${defName}`);
           }
-          const resolved = importNode(defNode);
+          const resolved = importNode(defNode, 0, ["definitions", defName]);
           resolvedDefs.set(defName, resolved);
           return resolved;
         });
@@ -310,7 +310,7 @@ export function importSchema(doc: AnyValiDocument): BaseSchema {
   // Validate definition contracts during import, including ordered coercions.
   // Ref constructors remain lazy, so recursive definitions need no expansion.
   for (const [name, node] of Object.entries(definitions)) {
-    resolvedDefs.set(name, importNode(node));
+    resolvedDefs.set(name, importNode(node, 0, ["definitions", name]));
   }
   const root = importNode(doc.root);
   root._importedDefinitions = definitions;
