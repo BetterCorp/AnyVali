@@ -50,16 +50,27 @@ final class Importer
     public static function import(AnyValiDocument $doc): Schema
     {
         self::validateExtensions($doc->extensions);
-        return self::importNode($doc->root, $doc->definitions);
+        $importer = new self();
+        // Preflight unused definitions too; reference resolution already uses
+        // per-import active/pending caches to support recursive contracts.
+        foreach ($doc->definitions as $node) {
+            $importer->node($node, $doc->definitions);
+        }
+        return $importer->node($doc->root, $doc->definitions);
     }
 
     private static function validateExtensions(mixed $extensions): void
     {
-        if (!is_array($extensions) || ($extensions !== [] && array_is_list($extensions))) {
+        if ($extensions instanceof \stdClass) $extensions = get_object_vars($extensions);
+        // Native PHP arrays represent namespace maps, including numeric names.
+        // JSON arrays are rejected before object identity is converted.
+        if (!is_array($extensions)) {
             throw new \RuntimeException('Extensions must be an object');
         }
         foreach ($extensions as $namespace => $extension) {
-            if (!is_array($extension) || ($extension !== [] && array_is_list($extension))) {
+            $object = $extension instanceof \stdClass;
+            if ($object) $extension = get_object_vars($extension);
+            if (!is_array($extension) || (!$object && $extension !== [] && array_is_list($extension))) {
                 throw new \RuntimeException("Extension namespace must be an object: {$namespace}");
             }
             $criticality = array_key_exists('_criticality', $extension) ? $extension['_criticality'] : 'informational';
@@ -70,7 +81,7 @@ final class Importer
                 throw new \AnyVali\ValidationError([new \AnyVali\ValidationIssue(
                     code: \AnyVali\IssueCodes::UNSUPPORTED_EXTENSION,
                     message: "Unsupported semantic extension namespace: {$namespace}",
-                    path: ['extensions', $namespace],
+                    path: ['extensions', (string)$namespace],
                 )]);
             }
         }
