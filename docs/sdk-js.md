@@ -582,6 +582,30 @@ const strict = object({ name: string() }, { unknownKeys: "reject" });
 const passthrough = object({ name: string() }, { unknownKeys: "allow" });
 ```
 
+A parent object's default or explicit `"strip"` overrides a nested
+`"reject"`, even through optional fields and arrays. A parent using
+`"reject"` also overrides its children. Only `"allow"` leaves child modes
+in effect, and it retains extra keys on the parent itself.
+
+```typescript
+const item = object({ x: string() }).unknownKeys("reject");
+const envelope = object({ a: optional(array(item)) });
+const input = { a: [{ x: "v", z: 1 }] };
+
+envelope.parse(input); // { a: [{ x: "v" }] }
+envelope.safeParse(input, { unknownKeys: "reject" }); // unknown_key at a[0].z
+```
+
+An explicit `unknownKeys` option on `parse` or `safeParse` replaces the root
+object's mode for that call, even if the schema specifies a stricter mode.
+It leaves the exported schema unchanged. Use the returned value or
+`result.data` on success. The original `input` still contains `z`.
+
+Union and intersection members start with their own policies. Set strict
+modes on the members themselves when needed. JavaScript intersections
+merge object results into a copy of the input, so keys stripped by every
+member can still appear in the merged output.
+
 ## Coercion
 
 Coercion transforms the input value before validation. It runs in step 2 of the parse pipeline, only when the value is present.

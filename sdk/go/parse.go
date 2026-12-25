@@ -447,9 +447,9 @@ const maxValidationCalls = 100000
 
 type parseBudget struct{ calls int }
 type parseContext struct {
-	inheritedReject bool
-	depth           int
-	budget          *parseBudget
+	inheritedUnknownKeys UnknownKeyMode // Strip or Reject, otherwise defer to the object.
+	depth                int
+	budget               *parseBudget
 }
 
 func newParseContext() parseContext { return parseContext{budget: &parseBudget{}} }

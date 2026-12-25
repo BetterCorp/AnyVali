@@ -5,41 +5,82 @@ import (
 	"testing"
 )
 
-func TestWrappedObjectReject(t *testing.T) {
-	raw := map[string]any{"x": "v", "z": true}
-	for _, mode := range []UnknownKeyMode{Strip, Allow} {
-		obj := Object(map[string]Schema{"x": String()}).UnknownKeys(mode)
-		for _, tc := range []struct {
-			name  string
-			field Schema
-			value any
-			path  []any
-		}{
-			{"optional", Optional(obj), raw, []any{"a", "z"}},
-			{"nullable", Nullable(obj), raw, []any{"a", "z"}},
-			{"array", Array(obj), []any{raw}, []any{"a", 0, "z"}},
-			{"optional-array", Optional(Array(obj)), []any{raw}, []any{"a", 0, "z"}},
-			{"tuple", Tuple(obj), []any{raw}, []any{"a", 0, "z"}},
-			{"record", Record(obj), map[string]any{"b": raw}, []any{"a", "b", "z"}},
-			{"ref", newRefSchema("#/definitions/T").Resolve(obj), raw, []any{"a", "z"}},
-		} {
-			t.Run(tc.name+"/"+string(mode), func(t *testing.T) {
-				root := Object(map[string]Schema{"a": tc.field}).UnknownKeys(Reject)
-				doc, err := ExportJSON(root, Portable)
-				if err != nil {
-					t.Fatal(err)
+// Compare native and reimported schemas across parent modes, child modes and wrappers.
+func TestUnknownKeyInheritance(t *testing.T) {
+	for _, parent := range []UnknownKeyMode{"", Strip, Reject, Allow} {
+		for _, child := range []UnknownKeyMode{Strip, Reject, Allow} {
+			obj := Object(map[string]Schema{"x": String()}).UnknownKeys(child)
+			raw := map[string]any{"x": "v", "z": 1}
+			clean := map[string]any{"x": "v"}
+			for _, tc := range []struct {
+				name            string
+				field           Schema
+				input, stripped any
+				path            []any
+			}{
+				{"direct", obj, raw, clean, []any{"a", "z"}},
+				{"optional", Optional(obj), raw, clean, []any{"a", "z"}},
+				{"nullable", Nullable(obj), raw, clean, []any{"a", "z"}},
+				{"array", Array(obj), []any{raw}, []any{clean}, []any{"a", 0, "z"}},
+				{"optional-array", Optional(Array(obj)), []any{raw}, []any{clean}, []any{"a", 0, "z"}},
+				{"tuple", Tuple(obj), []any{raw}, []any{clean}, []any{"a", 0, "z"}},
+				{"record", Record(obj), map[string]any{"b": raw}, map[string]any{"b": clean}, []any{"a", "b", "z"}},
+				{"ref", newRefSchema("#/definitions/T").Resolve(obj), raw, clean, []any{"a", "z"}},
+				{"union", Union(obj, String()), raw, clean, []any{"a"}},
+			} {
+				label := string(parent)
+				if label == "" {
+					label = "default"
 				}
-				imported, err := ImportJSON(doc)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for _, schema := range []Schema{root, imported} {
-					r := schema.SafeParse(map[string]any{"a": tc.value})
-					if r.Success || len(r.Issues) != 1 || r.Issues[0].Code != IssueUnknownKey || !reflect.DeepEqual(r.Issues[0].Path, tc.path) {
-						t.Fatalf("expected unknown_key at %v, got %+v", tc.path, r)
+				t.Run(tc.name+"/"+label+"/"+string(child), func(t *testing.T) {
+					root := Object(map[string]Schema{"a": tc.field})
+					if parent != "" {
+						root.UnknownKeys(parent)
 					}
-				}
-			})
+					doc, err := ExportJSON(root, Portable)
+					if err != nil {
+						t.Fatal(err)
+					}
+					imported, err := ImportJSON(doc)
+					if err != nil {
+						t.Fatal(err)
+					}
+					mode := parent
+					if mode == "" {
+						mode = Strip
+					}
+					if mode == Allow || tc.name == "union" {
+						mode = child
+					}
+					code := IssueUnknownKey
+					if tc.name == "union" {
+						code = IssueInvalidUnion
+					}
+					check := func(kind string, schema Schema) {
+						t.Helper()
+						result := schema.SafeParse(map[string]any{"a": tc.input})
+						if raw["z"] != 1 {
+							t.Fatal("input was mutated")
+						}
+						if mode == Reject {
+							if result.Success || len(result.Issues) != 1 || result.Issues[0].Code != code ||
+								!reflect.DeepEqual(result.Issues[0].Path, tc.path) {
+								t.Errorf("%s: expected %s at %v, got %+v", kind, code, tc.path, result)
+							}
+							return
+						}
+						want := tc.stripped
+						if mode == Allow {
+							want = tc.input
+						}
+						if !result.Success || !reflect.DeepEqual(result.Data, map[string]any{"a": want}) {
+							t.Errorf("%s: expected %s, got %+v", kind, mode, result)
+						}
+					}
+					check("native", root)
+					check("portable", imported)
+				})
+			}
 		}
 	}
 }
@@ -56,9 +97,10 @@ func TestWrappedObjectEffectiveReject(t *testing.T) {
 	if r := strict.SafeParse(input); r.Success || len(r.Issues) != 1 || r.Issues[0].Code != IssueUnknownKey || !reflect.DeepEqual(r.Issues[0].Path, []any{"a", "b", 0, "z"}) {
 		t.Fatalf("lost inherited reject: %+v", r)
 	}
-	loose := Object(map[string]Schema{"a": middle(Reject)})
-	if r := loose.SafeParse(input); !r.Success || !reflect.DeepEqual(r.Data, input) {
-		t.Fatalf("overridden reject leaked through wrapper: %+v", r)
+	stripping := Object(map[string]Schema{"a": middle(Reject)})
+	want := map[string]any{"a": map[string]any{"b": []any{map[string]any{}}}}
+	if r := stripping.SafeParse(input); !r.Success || !reflect.DeepEqual(r.Data, want) {
+		t.Fatalf("lost inherited strip: %+v", r)
 	}
 	for _, branch := range []Schema{Union(leaf, String()), Intersection(leaf, leaf)} {
 		root := Object(map[string]Schema{"a": Optional(branch)}).UnknownKeys(Reject)
@@ -69,39 +111,14 @@ func TestWrappedObjectEffectiveReject(t *testing.T) {
 	}
 }
 
-func TestWrappedObjectPreservesNonRejectModes(t *testing.T) {
-	input := map[string]any{"a": map[string]any{"z": true}}
-	for _, parent := range []UnknownKeyMode{"", Strip, Allow} {
-		for _, child := range []UnknownKeyMode{Strip, Allow, Reject} {
-			root := Object(map[string]Schema{"a": Optional(Object(map[string]Schema{}).UnknownKeys(child))})
-			if parent != "" {
-				root.UnknownKeys(parent)
-			}
-			r := root.SafeParse(input)
-			if child == Reject {
-				if r.Success || len(r.Issues) != 1 || r.Issues[0].Code != IssueUnknownKey {
-					t.Errorf("%q/%s lost reject: %+v", parent, child, r)
-				}
-				continue
-			}
-			want := input
-			if child == Strip {
-				want = map[string]any{"a": map[string]any{}}
-			}
-			if !r.Success || !reflect.DeepEqual(r.Data, want) {
-				t.Errorf("%q/%s changed output: %+v", parent, child, r)
-			}
-		}
-	}
-}
-
-// Reuse one reference concurrently under two policies without changing its target.
+// Reuse one reference concurrently under three policies without changing its target.
 func TestWrappedObjectRejectIsolation(t *testing.T) {
 	ref := newRefSchema("#/definitions/T")
 	ref.Resolve(Object(map[string]Schema{"next": Optional(ref)}).UnknownKeys(Allow))
 	input := map[string]any{"a": map[string]any{"next": map[string]any{"z": true}}}
 	strict := Object(map[string]Schema{"a": ref}).UnknownKeys(Reject)
-	loose := Object(map[string]Schema{"a": ref})
+	stripping := Object(map[string]Schema{"a": ref})
+	loose := Object(map[string]Schema{"a": ref}).UnknownKeys(Allow)
 	t.Run("reject", func(t *testing.T) {
 		t.Parallel()
 		r := strict.SafeParse(input)
@@ -111,6 +128,13 @@ func TestWrappedObjectRejectIsolation(t *testing.T) {
 		}
 	})
 	t.Run("default", func(t *testing.T) {
+		t.Parallel()
+		want := map[string]any{"a": map[string]any{"next": map[string]any{}}}
+		if r := stripping.SafeParse(input); !r.Success || !reflect.DeepEqual(r.Data, want) {
+			t.Fatalf("recursive strip: %+v", r)
+		}
+	})
+	t.Run("allow", func(t *testing.T) {
 		t.Parallel()
 		if r := loose.SafeParse(input); !r.Success || !reflect.DeepEqual(r.Data, input) {
 			t.Fatalf("policy leaked across parses: %+v", r)

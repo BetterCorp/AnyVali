@@ -54,8 +54,8 @@ func (s *IntersectionSchema) validateAtDepth(value any, ctx parseContext) (any, 
 		lastData = map[string]any{}
 	}
 
-	// Each branch starts with its own unknown-key policy.
-	ctx.inheritedReject = false
+	// Branches retain their own unknown-key policies.
+	ctx.inheritedUnknownKeys = ""
 	for _, schema := range s.schemas {
 		result := parseAtDepth(schema, value, ctx.child())
 		if ctx.budget.calls > maxValidationCalls {

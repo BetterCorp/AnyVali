@@ -331,22 +331,33 @@ loose := v.Object(map[string]v.Schema{
 }).UnknownKeys(v.Allow)
 ```
 
-A direct child object inherits its parent's effective `Reject` or `Strip`
-mode, even when the child declares another mode. `Allow` leaves the child's
-mode in effect. Go sets the mode on the schema. After a successful
-`SafeParse`, use `result.Data` because the input map can still contain extra keys.
+A parent using `Strip` (the default) or `Reject` applies that mode to nested
+objects. `Allow` lets each child use its own mode. This also applies through
+optional and nullable fields, arrays, tuples, record values and references.
+Go sets this policy on the schema. `Parse` and `SafeParse` take no mode override.
 
-**Wrapped objects.** An effective `Reject` also applies through optional and
-nullable fields, arrays, tuples, record values and references. In 1.2.0,
-Go could silently strip or retain extra keys in those objects. Union and
-intersection members still start with their own policies. Configure each
-relevant member explicitly when strict validation is required.
+### Migrating from 1.2.1 to 2.0
 
-**Go and JavaScript differ under `Strip`.** For compatibility, Go keeps a
-wrapped object's own mode under a default or explicit `Strip` parent.
-For example, an optional object set to `Reject` still rejects extras in Go,
-and one set to `Allow` retains them. JavaScript strips the extras in both
-cases, even when reading the same portable schema.
+Go 1.2.1 already propagates `Reject` through wrappers. In 2.0, default
+and explicit `Strip` propagate through them too. For a parent using
+`Strip`, this changes how an optional child handles an undeclared key.
+
+| Child mode | Go 1.2.1 | Go 2.0 |
+|---|---|---|
+| `Reject` | Fails validation | Accepts the input and drops the key |
+| `Allow` | Retains the key | Drops the key |
+| `Strip` | Drops the key | Drops the key |
+
+Before upgrading, check any code that relies on rejection or passes extra
+fields through. Set `Reject` on the root object to reject extra fields
+throughout its nested objects. If the root must strip extras but one child
+must reject them, validate that child separately on the original input
+before parsing the parent. Setting `Allow` on the parent delegates to the
+child but also retains the parent's extra keys.
+
+Union and intersection members keep their own policies. Configure those
+members separately. After a successful `SafeParse`, use `result.Data` because
+the original map can still contain extra keys.
 
 ## Coercion and Defaults
 
