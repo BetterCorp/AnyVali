@@ -466,6 +466,36 @@ Object schemas support three modes for handling keys not listed in `properties`.
 The mode is specified via `unknownKeys` on the object node. If omitted, `strip`
 is used.
 
+### Nested objects
+
+At the root object, an explicit parse-call option takes precedence over the
+schema mode in SDKs that support it. Call options apply only to that parse
+and are never part of a portable document.
+
+An effective `strip` or `reject` mode applies unchanged to descendant objects,
+including through optional and nullable schemas, arrays, tuples, record
+values and references. An effective `allow` leaves each child object to choose
+its own mode. Default and explicit `strip` have the same effect. For example,
+a `reject` child under a default object silently drops extra keys. Its exported
+mode remains `reject` and applies when parsed on its own.
+
+Union and intersection branches require care across SDKs. JavaScript, Go
+and Python start each branch with its own policy. Dart carries the parent
+mode into both union variants and intersection members. JavaScript object
+intersections can also retain input keys that every member stripped.
+
+In JavaScript, Go and Python, root `reject` stops at union and intersection
+boundaries. Set `reject` independently on each object variant or intersection
+member that must reject extra keys. Each intersection member checks the
+entire input, so a strict member must declare every field it should accept.
+If one strict member declares only `x` and another declares only `y`, each
+rejects the other field in `{"x":"a","y":"b"}`. To allow exactly those two
+fields, declare both in one strict object.
+
+Test the composed schema in each target SDK. Use the successful parse
+output for subsequent processing. The original input can still contain
+stripped keys.
+
 ---
 
 ## 8. Portability Tiers

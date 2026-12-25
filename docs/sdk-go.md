@@ -331,6 +331,41 @@ loose := v.Object(map[string]v.Schema{
 }).UnknownKeys(v.Allow)
 ```
 
+A parent using `Strip` (the default) or `Reject` applies that mode to nested
+objects. `Allow` lets each child use its own mode. This also applies through
+optional and nullable fields, arrays, tuples, record values and references.
+Go sets this policy on the schema. `Parse` and `SafeParse` take no mode override.
+
+### Migrating from 1.2.1 to 2.0
+
+Go 1.2.1 already propagates `Reject` through wrappers. In 2.0, default
+and explicit `Strip` propagate through them too. For a parent using
+`Strip`, this changes how an optional child handles an undeclared key.
+
+| Child mode | Go 1.2.1 | Go 2.0 |
+|---|---|---|
+| `Reject` | Fails validation | Accepts the input and drops the key |
+| `Allow` | Retains the key | Drops the key |
+| `Strip` | Drops the key | Drops the key |
+
+Before upgrading, check any code that relies on rejection or passes extra
+fields through. Set `Reject` on the root object to reject extra fields in
+nested objects up to a union or intersection boundary. If the root must
+strip extras but one child must reject them, validate that child separately
+on the original input before parsing the parent. Setting `Allow` on the
+parent delegates to the child but also retains the parent's extra keys.
+
+Set `Reject` independently on each union variant or intersection member
+that must reject extra keys. Every intersection member checks the entire
+input. A strict member must declare every field it should accept, including
+fields declared by other members. If one strict member declares only `x`
+and another declares only `y`, a map containing both keys fails both checks.
+To allow exactly those keys, declare them together in one object with
+`Reject`.
+
+After a successful `SafeParse`, use `result.Data` because the original map
+can still contain extra keys.
+
 ## Coercion and Defaults
 
 ### Coercion
