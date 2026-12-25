@@ -447,13 +447,15 @@ const maxValidationCalls = 100000
 
 type parseBudget struct{ calls int }
 type parseContext struct {
-	depth  int
-	budget *parseBudget
+	inheritedUnknownKeys UnknownKeyMode // Strip or Reject, otherwise defer to the object.
+	depth                int
+	budget               *parseBudget
 }
 
 func newParseContext() parseContext { return parseContext{budget: &parseBudget{}} }
 func (ctx parseContext) child() parseContext {
-	return parseContext{depth: ctx.depth + 1, budget: ctx.budget}
+	ctx.depth++
+	return ctx
 }
 func (ctx parseContext) checkLimits() *ParseResult {
 	ctx.budget.calls++
