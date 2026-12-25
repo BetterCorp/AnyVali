@@ -601,10 +601,15 @@ object's mode for that call, even if the schema specifies a stricter mode.
 It leaves the exported schema unchanged. Use the returned value or
 `result.data` on success. The original `input` still contains `z`.
 
-Union and intersection members start with their own policies. Set strict
-modes on the members themselves when needed. JavaScript intersections
-merge object results into a copy of the input, so keys stripped by every
-member can still appear in the merged output.
+Union and intersection members start with their own policies. Set
+`"reject"` on each union variant that must reject extra keys. Every
+intersection member checks the entire input. Two strict members that
+declare only `x` and only `y` respectively will both reject an object
+containing both keys. To allow exactly those keys, declare them together
+in one strict object.
+
+JavaScript intersections merge object results into a copy of the input,
+so keys stripped by every member can still appear in the merged output.
 
 ## Coercion
 

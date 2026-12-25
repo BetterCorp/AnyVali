@@ -355,9 +355,14 @@ must reject them, validate that child separately on the original input
 before parsing the parent. Setting `Allow` on the parent delegates to the
 child but also retains the parent's extra keys.
 
-Union and intersection members keep their own policies. Configure those
-members separately. After a successful `SafeParse`, use `result.Data` because
-the original map can still contain extra keys.
+Union and intersection members keep their own policies. Set `Reject` on
+each union variant that must reject extra keys. Every intersection member
+checks the entire input. If one strict member declares only `x` and another
+declares only `y`, a map containing both keys fails both checks. To allow
+exactly those keys, declare them together in one object with `Reject`.
+
+After a successful `SafeParse`, use `result.Data` because the original map
+can still contain extra keys.
 
 ## Coercion and Defaults
 

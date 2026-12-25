@@ -484,10 +484,15 @@ and Python start each branch with its own policy. Dart carries the parent
 mode into both union variants and intersection members. JavaScript object
 intersections can also retain input keys that every member stripped.
 
-For strict validation, set `reject` on the root and on each relevant object
-branch. Test the composed schema in each target SDK. Use the successful
-parse output for subsequent processing. The original input can still
-contain stripped keys.
+In JavaScript, Go and Python, set `reject` on the root object and on each
+union variant that must reject extra keys. Each intersection member checks
+the entire input. If one strict member declares only `x` and another declares
+only `y`, each rejects the other field in `{"x":"a","y":"b"}`. To allow
+exactly those two fields, declare both in one strict object.
+
+Test the composed schema in each target SDK. Use the successful parse
+output for subsequent processing. The original input can still contain
+stripped keys.
 
 ---
 
