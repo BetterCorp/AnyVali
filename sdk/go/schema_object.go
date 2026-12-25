@@ -93,6 +93,9 @@ func (s *ObjectSchema) SafeParse(input any) ParseResult {
 }
 
 func (s *ObjectSchema) safeParseAtDepth(input any, ctx parseContext) ParseResult {
+	if ctx.inheritedReject {
+		return s.safeParseWithInherited(input, Reject, ctx)
+	}
 	return s.runPipeline(input, func(value any) (any, []ValidationIssue) { return s.validateWithInherited(value, "", false, ctx) })
 }
 
@@ -120,6 +123,8 @@ func (s *ObjectSchema) validateWithInherited(value any, inherited UnknownKeyMode
 	if hasInherited {
 		mode = inherited
 	}
+	// Only effective Reject crosses wrappers. Strip still applies to direct objects only.
+	ctx.inheritedReject = mode == Reject
 	propagate := mode == Strip || mode == Reject
 
 	// Check required fields and validate known properties

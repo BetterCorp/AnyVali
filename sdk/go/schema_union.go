@@ -49,6 +49,8 @@ func (s *UnionSchema) safeParseAtDepth(input any, ctx parseContext) ParseResult 
 func (s *UnionSchema) validateAtDepth(value any, ctx parseContext) (any, []ValidationIssue) {
 	var allIssues []ValidationIssue
 
+	// Each branch starts with its own unknown-key policy.
+	ctx.inheritedReject = false
 	for _, schema := range s.schemas {
 		result := parseAtDepth(schema, value, ctx.child())
 		if ctx.budget.calls > maxValidationCalls {
