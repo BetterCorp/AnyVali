@@ -601,9 +601,10 @@ object's mode for that call, even if the schema specifies a stricter mode.
 It leaves the exported schema unchanged. Use the returned value or
 `result.data` on success. The original `input` still contains `z`.
 
-Union and intersection members start with their own policies. Set
-`"reject"` on each union variant that must reject extra keys. Every
-intersection member checks the entire input. Two strict members that
+Root `"reject"` stops at union and intersection boundaries. Set `"reject"`
+independently on each union variant or intersection member that must reject
+extra keys. Each strict intersection member checks the entire input and
+must declare every field it should accept. Two strict members that
 declare only `x` and only `y` respectively will both reject an object
 containing both keys. To allow exactly those keys, declare them together
 in one strict object.

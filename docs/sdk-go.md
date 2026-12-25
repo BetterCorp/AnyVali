@@ -349,17 +349,19 @@ and explicit `Strip` propagate through them too. For a parent using
 | `Strip` | Drops the key | Drops the key |
 
 Before upgrading, check any code that relies on rejection or passes extra
-fields through. Set `Reject` on the root object to reject extra fields
-throughout its nested objects. If the root must strip extras but one child
-must reject them, validate that child separately on the original input
-before parsing the parent. Setting `Allow` on the parent delegates to the
-child but also retains the parent's extra keys.
+fields through. Set `Reject` on the root object to reject extra fields in
+nested objects up to a union or intersection boundary. If the root must
+strip extras but one child must reject them, validate that child separately
+on the original input before parsing the parent. Setting `Allow` on the
+parent delegates to the child but also retains the parent's extra keys.
 
-Union and intersection members keep their own policies. Set `Reject` on
-each union variant that must reject extra keys. Every intersection member
-checks the entire input. If one strict member declares only `x` and another
-declares only `y`, a map containing both keys fails both checks. To allow
-exactly those keys, declare them together in one object with `Reject`.
+Set `Reject` independently on each union variant or intersection member
+that must reject extra keys. Every intersection member checks the entire
+input. A strict member must declare every field it should accept, including
+fields declared by other members. If one strict member declares only `x`
+and another declares only `y`, a map containing both keys fails both checks.
+To allow exactly those keys, declare them together in one object with
+`Reject`.
 
 After a successful `SafeParse`, use `result.Data` because the original map
 can still contain extra keys.
