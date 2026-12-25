@@ -93,20 +93,11 @@ func (s *ObjectSchema) SafeParse(input any) ParseResult {
 }
 
 func (s *ObjectSchema) safeParseAtDepth(input any, ctx parseContext) ParseResult {
-	if ctx.inheritedReject {
-		return s.safeParseWithInherited(input, Reject, ctx)
-	}
-	return s.runPipeline(input, func(value any) (any, []ValidationIssue) { return s.validateWithInherited(value, "", false, ctx) })
+	return s.runPipeline(input, func(value any) (any, []ValidationIssue) { return s.validateAtDepth(value, ctx) })
 }
 
-func (s *ObjectSchema) safeParseWithInherited(input any, inherited UnknownKeyMode, ctx parseContext) ParseResult {
-	return s.runPipeline(input, func(value any) (any, []ValidationIssue) {
-		return s.validateWithInherited(value, inherited, true, ctx)
-	})
-}
-
-// validateWithInherited enforces property presence, transitive defaults and inherited key policy.
-func (s *ObjectSchema) validateWithInherited(value any, inherited UnknownKeyMode, hasInherited bool, ctx parseContext) (any, []ValidationIssue) {
+// validateAtDepth applies the effective policy to present and defaulted children.
+func (s *ObjectSchema) validateAtDepth(value any, ctx parseContext) (any, []ValidationIssue) {
 	obj, ok := value.(map[string]any)
 	if !ok {
 		return nil, []ValidationIssue{{
@@ -120,19 +111,18 @@ func (s *ObjectSchema) validateWithInherited(value any, inherited UnknownKeyMode
 	var issues []ValidationIssue
 	parsed := make(map[string]any)
 	mode := s.effectiveUnknownKeys()
-	if hasInherited {
-		mode = inherited
+	if ctx.inheritedUnknownKeys != "" {
+		mode = ctx.inheritedUnknownKeys
+	} else if mode == Strip || mode == Reject {
+		ctx.inheritedUnknownKeys = mode
 	}
-	// Only effective Reject crosses wrappers. Strip still applies to direct objects only.
-	ctx.inheritedReject = mode == Reject
-	propagate := mode == Strip || mode == Reject
 
 	// Check required fields and validate known properties
 	for key, schema := range s.properties {
 		val, exists := obj[key]
 		if !exists {
 			if hasTransitiveDefault(schema, 0) {
-				result := safeParseChild(schema, absentValue, mode, propagate, ctx.child())
+				result := parseAtDepth(schema, absentValue, ctx.child())
 				if ctx.budget.calls > maxValidationCalls {
 					return nil, result.Issues
 				}
@@ -158,7 +148,7 @@ func (s *ObjectSchema) validateWithInherited(value any, inherited UnknownKeyMode
 			continue
 		}
 
-		result := safeParseChild(schema, val, mode, propagate, ctx.child())
+		result := parseAtDepth(schema, val, ctx.child())
 		if ctx.budget.calls > maxValidationCalls {
 			return nil, result.Issues
 		}
@@ -195,18 +185,6 @@ func (s *ObjectSchema) validateWithInherited(value any, inherited UnknownKeyMode
 		return nil, issues
 	}
 	return parsed, nil
-}
-
-func safeParseChild(schema Schema, val any, mode UnknownKeyMode, propagate bool, ctx parseContext) ParseResult {
-	if propagate {
-		if obj, ok := schema.(*ObjectSchema); ok {
-			if failure := ctx.checkLimits(); failure != nil {
-				return *failure
-			}
-			return obj.safeParseWithInherited(val, mode, ctx)
-		}
-	}
-	return parseAtDepth(schema, val, ctx)
 }
 
 func (s *ObjectSchema) ToNode() map[string]any {
