@@ -1,5 +1,5 @@
 import { createApp, h, ref } from "vue";
-import { connect, submit } from "./validation.js";
+import { connect, createVerifier } from "./validation.js";
 import "./style.css";
 
 async function start() {
@@ -10,16 +10,15 @@ async function start() {
   const status = ref("");
   createApp({
     setup() {
-      async function verify(e) {
+      const { edited, verify } = createVerifier((message) => {
+        status.value = message;
+      });
+      function onSubmit(e) {
         e.preventDefault();
-        try {
-          status.value = await submit(e.currentTarget, parse);
-        } catch {
-          status.value = "Unable to verify. Please retry.";
-        }
+        verify(e.currentTarget, parse);
       }
       return () =>
-        h("form", { onSubmit: verify }, [
+        h("form", { onSubmit, onInput: edited }, [
           h("small", "ANYVALI / VUE + PHP"),
           h("h1", "Delivery address"),
           ...Object.entries({

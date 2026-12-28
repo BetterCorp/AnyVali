@@ -27,5 +27,6 @@ MISSING.md
 # Copied READMEs (originals live at repo root, copied at pack/publish time)
 sdk/*/README.md
 
-# Dart maintains its package-specific usage and Flutter guide.
+# SDKs with package-specific guides.
+!sdk/js/README.md
 !sdk/dart/README.md

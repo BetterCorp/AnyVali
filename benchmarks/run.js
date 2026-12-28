@@ -57,8 +57,8 @@ for (const name of [
   "typebox",
   "manual",
 ]) {
-  const start = performance.now();
   console.log(name);
+  const start = performance.now();
   const { parse } = await import("./results/" + name + ".mjs");
   const loaded = performance.now();
   const result = parse({ ...valid, extra: true });

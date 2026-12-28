@@ -1,6 +1,6 @@
 "use client";
-import { useState, useEffect } from "react";
-import { connect, submit } from "../../web/validation.js";
+import { useState, useEffect, useMemo } from "react";
+import { connect, createVerifier } from "../../web/validation.js";
 
 export default function Page() {
   const [parse, setParse] = useState(null);
@@ -10,16 +10,13 @@ export default function Page() {
       .then((fn) => setParse(() => fn))
       .catch(() => setStatus("Address validation is unavailable."));
   }, []);
-  async function verify(e) {
+  const { edited, verify } = useMemo(() => createVerifier(setStatus), []);
+  function onSubmit(e) {
     e.preventDefault();
-    try {
-      setStatus(await submit(e.currentTarget, parse));
-    } catch {
-      setStatus("Unable to verify. Please retry.");
-    }
+    verify(e.currentTarget, parse);
   }
   return (
-    <form onSubmit={verify}>
+    <form onSubmit={onSubmit} onInput={edited}>
       <small>ANYVALI / NEXT.JS + PHP</small>
       <h1>Delivery address</h1>
       <label>

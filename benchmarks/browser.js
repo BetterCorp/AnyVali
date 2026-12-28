@@ -25,6 +25,53 @@ async function launch(command, args, url) {
   }
   throw Error("Server failed to start: " + command);
 }
+// Hold the first successful response until the newer UI state is visible.
+async function checkRace(page, button, scenario) {
+  // Mock only after measuring the real PHP requests. Resolve the first
+  // request last, without making timing assumptions about the network.
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = (url, options) => {
+      if (url !== "/address" || options?.method !== "POST")
+        return original(url, options);
+      if (window.releasePost)
+        return Promise.resolve(Response.json({ success: false }));
+      return new Promise((resolve) => {
+        window.releasePost = () => {
+          window.fetch = original;
+          delete window.releasePost;
+          resolve(Response.json({ success: true }));
+        };
+      });
+    };
+  });
+  await button.click();
+  await page.waitForFunction(() => !!window.releasePost);
+  const output = page.locator("output");
+  if (scenario === "retry") {
+    // No edit. Only the submission revision protects this rejection.
+    await button.click();
+    await output.filter({ hasText: "Server rejected address" }).waitFor();
+  } else {
+    await page.locator('[name="postcode"]').fill("");
+    if (scenario === "resubmit") {
+      await button.click();
+      await output.filter({ hasText: "postcode" }).waitFor();
+    }
+  }
+  await page.evaluate(() => window.releasePost());
+  await page.evaluate(
+    () =>
+      new Promise((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))),
+      ),
+  );
+  const text = await output.innerText();
+  if (scenario === "edit") assert.equal(text, "");
+  if (scenario === "retry") assert.equal(text, "Server rejected address");
+  if (scenario === "resubmit") assert.match(text, /postcode/);
+}
+
 async function run(app, url) {
   const page = await browser.newPage();
   const errors = [];
@@ -66,6 +113,11 @@ async function run(app, url) {
     data: { name: "X" },
   });
   assert.equal(bypass.status(), 422);
+  await checkRace(page, button, "retry");
+  await checkRace(page, button, "edit");
+  await page.locator('[name="postcode"]').fill("4001");
+  await checkRace(page, button, "resubmit");
+  assert.deepEqual(errors, []);
   await page.close();
   rows.push({ app, readyMs, submitMs, jsBytes });
 }

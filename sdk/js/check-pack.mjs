@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 const dir = mkdtempSync(join(tmpdir(), "anyvali-consumer-"));
 try {
+  assert.deepEqual(readFileSync("LICENSE"), readFileSync("../../LICENSE"));
   const [pkg] = JSON.parse(
     execFileSync("npm", ["pack", "--json", "--pack-destination", dir]),
   );

@@ -25,8 +25,7 @@
     "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc",
     "test": "vitest run",
     "test:watch": "vitest",
-    "prepack": "npm run build --silent && node -e \"const fs=require('fs'), files=['README.md','LICENSE']; if(files.some(f=>fs.existsSync(f))) throw Error('Refusing to overwrite local package documents'); for(const f of files) fs.copyFileSync('../../'+f,f,fs.constants.COPYFILE_EXCL)\"",
-    "postpack": "node -e \"for(const f of ['README.md','LICENSE']) require('fs').rmSync(f,{force:true})\"",
+    "prepack": "npm run build --silent",
     "check:pack": "node check-pack.mjs"
   },
   "devDependencies": {

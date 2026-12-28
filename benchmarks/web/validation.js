@@ -7,7 +7,7 @@ export async function connect() {
   return (input) => schema.safeParse(input);
 }
 
-export async function submit(form, parse) {
+async function submit(form, parse) {
   const input = Object.fromEntries(new FormData(form));
   const result = parse(input);
   if (!result.success)
@@ -22,4 +22,23 @@ export async function submit(form, parse) {
   return response.ok && (await response.json()).success
     ? "Address verified"
     : "Server rejected address";
+}
+
+// A changed field or a newer submission supersedes any pending response.
+export function createVerifier(setStatus) {
+  let revision = 0;
+  return {
+    edited() {
+      revision++;
+      setStatus("");
+    },
+    async verify(form, parse) {
+      const current = ++revision;
+      setStatus("Checking…");
+      const message = await submit(form, parse).catch(
+        () => "Unable to verify. Please retry.",
+      );
+      if (current === revision) setStatus(message);
+    },
+  };
 }
