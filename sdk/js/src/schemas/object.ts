@@ -100,15 +100,16 @@ export class ObjectSchema<
 
     const obj = input as Record<string, unknown>;
     const result: Record<string, unknown> = Object.create(null);
-    const inputKeys = new Set(Object.keys(obj));
+    const unknownKeys = this._effectiveUnknownKeys(ctx);
+    // Strip only reads declared properties, even on very wide records.
+    const inputKeys = unknownKeys === "strip" ? undefined : new Set(Object.keys(obj));
 
-    // Detect __proto__ via hasOwnProperty (Object.keys skips it)
-    if (Object.prototype.hasOwnProperty.call(obj, "__proto__")) {
+    // Include a non-enumerable own __proto__ in allow and reject modes.
+    if (inputKeys && Object.prototype.hasOwnProperty.call(obj, "__proto__")) {
       inputKeys.add("__proto__");
     }
 
     // Validate declared properties
-    const unknownKeys = this._effectiveUnknownKeys(ctx);
     const previousInheritedUnknownKeys = ctx.inheritedUnknownKeys;
     const previousUnknownKeys = ctx.unknownKeys;
     if (unknownKeys === "strip" || unknownKeys === "reject") {
@@ -119,7 +120,7 @@ export class ObjectSchema<
     for (const [key, prop] of this._properties) {
       ctx.path.push(key);
       const hasKey = Object.prototype.hasOwnProperty.call(obj, key);
-      inputKeys.delete(key);
+      inputKeys?.delete(key);
 
       if (!hasKey) {
         // Check if required
@@ -157,7 +158,7 @@ export class ObjectSchema<
     ctx.unknownKeys = previousUnknownKeys;
 
     // Handle unknown keys
-    for (const key of inputKeys) {
+    if (inputKeys) for (const key of inputKeys) {
       switch (unknownKeys) {
         case "reject":
           ctx.issues.push({
@@ -175,9 +176,6 @@ export class ObjectSchema<
             enumerable: true,
             configurable: true,
           });
-          break;
-        case "strip":
-          // Just ignore it
           break;
       }
     }
