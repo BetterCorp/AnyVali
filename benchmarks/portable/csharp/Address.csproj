@@ -5,6 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" Version="7.3.4" />
     <ProjectReference Include="../../../sdk/csharp/src/AnyVali/AnyVali.csproj" />
   </ItemGroup>
 </Project>

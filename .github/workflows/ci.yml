@@ -62,9 +62,6 @@ jobs:
           cache-dependency-path: sdk/js/package-lock.json
       - run: chmod +x runner.sh
       - run: ./runner.sh ci js
-      - name: Portable address benchmark
-        if: matrix.node-version == 24
-        run: bash benchmarks/portable/run.sh js
       - run: npm --prefix sdk/js run check:pack
       - uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
         if: matrix.node-version == 24
@@ -80,6 +77,10 @@ jobs:
           npm ci
           npm test
           npm run bench
+          (cd portable && python3 -m unittest test_report)
+      - name: Portable address benchmark
+        if: matrix.node-version == 24
+        run: bash benchmarks/portable/run.sh js
       - run: ./runner.sh coverage js
       - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
         if: github.event_name == 'push' && matrix.node-version == 24

@@ -107,19 +107,42 @@ imports compile individually. The compiler has no published API.
 
 ## Cross-language address timings
 
-Run `bash portable/run.sh js python php go csharp` after building the SDKs
-you select. Other targets are `java kotlin cpp rust ruby dart`. The scripts
-use the SDKs in this checkout and the build outputs produced by
-`bash runner.sh ci <sdk>` from the repository root. CI prints a timing in
-the Portable address benchmark step for one configuration per SDK.
+From this directory, run `bash portable/run.sh js python php go csharp`
+or choose any targets below. First build the selected SDKs with
+`bash runner.sh ci <sdk>` at the repository root. For JS also run the setup
+above through `npm run bench` to build the Vite bundles. The runner needs
+Bash 4.4+, Python 3 and the chosen toolchains. It downloads benchmark
+dependencies separately from the SDK manifests. C++ needs Valijson headers
+or Debian/Ubuntu apt indexes to extract them locally. Dart needs 3.13+.
 
-All runners import [the same PHP-exported document](portable/address.json)
-once. A test checks this fixture against the live export. Each runner alternates
-a valid address and a short postcode, both with an extra field, and reads
-the success flag. It discards one warmup batch and reports the median of
-five 10,000-parse batches in ns/parse. These short measurements help track
-one SDK over time. Runtime versions, hardware and CI worker load differ
-between jobs, so avoid ranking languages from CI output.
+| Target | Comparisons |
+|---|---|
+| js | AnyVali runtime and AOT, Zod, ArkType runtime and AOT, Valibot. Boolean checks include AnyVali isValid, Ajv and TypeBox. |
+| python | Pydantic strict models and python-jsonschema |
+| php | Opis JSON Schema |
+| go | santhosh-tekuri/jsonschema |
+| java, kotlin | networknt JSON Schema Validator |
+| csharp | JsonSchema.Net |
+| rust | jsonschema |
+| ruby | JSONSchemer |
+| cpp | Valijson |
+| dart | json_schema |
+
+The [PHP export](portable/address.json) and [JSON Schema](portable/address.schema.json)
+describe the same required strings and length bounds. The 20 [ASCII cases](portable/cases.json)
+alternate valid and invalid objects, including missing keys, extra keys,
+wrong types and boundary lengths. Every adapter checks each decision before
+timing. Parsing can also strip keys or construct errors. Boolean checks and
+schema validators may skip that work. Only acceptance is compared here.
+
+Each process prepares schemas and native inputs once, reverses library
+order each round and reports valid, invalid and 50% valid traffic separately.
+The median excludes one warmup and uses five batches of 5,000 calls.
+See the Portable address benchmark step and CI job summary for ns/call,
+or `results/portable-<sdk>.json` locally for raw batch means including warmup.
+Compare within one job. Different machines and JIT warmup can change results,
+especially close timings. CI rejects incomplete runs and decision mismatches
+without imposing speed thresholds.
 
 ## Local comparison sample
 

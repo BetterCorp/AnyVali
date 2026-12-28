@@ -1,40 +1,72 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
-	v "github.com/BetterCorp/AnyVali/sdk/go"
 	"os"
 	"time"
+
+	v "github.com/BetterCorp/AnyVali/sdk/go"
+	"github.com/santhosh-tekuri/jsonschema/v5"
 )
 
+func read(name string) []byte {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		panic(err)
+	}
+	return data
+}
 func main() {
-	data, err := os.ReadFile("../../benchmarks/portable/address.json")
+	schema, err := v.ImportJSON(read("address.json"))
 	if err != nil {
 		panic(err)
 	}
-	schema, err := v.ImportJSON(data)
+	reference, err := jsonschema.CompileString("address.schema.json", string(read("address.schema.json")))
 	if err != nil {
 		panic(err)
 	}
-	inputs := []map[string]any{
-		{"name": "User", "city": "Durban", "postcode": "4001", "extra": true},
-		{"name": "User", "city": "Durban", "postcode": "X", "extra": true},
+	var inputs []map[string]any
+	if err = json.Unmarshal(read("cases.json"), &inputs); err != nil {
+		panic(err)
 	}
-	if !schema.SafeParse(inputs[0]).Success || schema.SafeParse(inputs[1]).Success {
-		panic("unexpected result")
+	validators := []struct {
+		name  string
+		valid func(map[string]any) bool
+	}{
+		{"AnyVali", func(x map[string]any) bool { return schema.SafeParse(x).Success }},
+		{"jsonschema-go", func(x map[string]any) bool { return reference.Validate(x) == nil }},
 	}
-	for j := 0; j < 6; j++ {
-		count := 0
-		start := time.Now()
-		for i := 0; i < 10000; i++ {
-			if schema.SafeParse(inputs[i%2]).Success {
-				count++
+	for _, v := range validators {
+		for i, x := range inputs {
+			if v.valid(x) != (i%2 == 0) {
+				panic(fmt.Sprintf("%s failed case %d", v.name, i))
 			}
 		}
-		elapsed := time.Since(start)
-		if count != 5000 {
-			panic("unexpected count")
+	}
+	for round := 0; round < 6; round++ {
+		for _, v := range validators {
+			for mode, name := range []string{"valid", "invalid", "mixed"} {
+				var samples []map[string]any
+				for i, x := range inputs {
+					if mode == 2 || i%2 == mode {
+						samples = append(samples, x)
+					}
+				}
+				count := 0
+				start := time.Now()
+				for i := 0; i < 5000; i++ {
+					if v.valid(samples[i%len(samples)]) {
+						count++
+					}
+				}
+				elapsed := time.Since(start)
+				if count != [3]int{5000, 0, 2500}[mode] {
+					panic(v.name)
+				}
+				fmt.Println("ns", v.name, name, elapsed.Nanoseconds())
+			}
 		}
-		fmt.Println("ns", elapsed.Nanoseconds())
+		validators[0], validators[1] = validators[1], validators[0]
 	}
 }

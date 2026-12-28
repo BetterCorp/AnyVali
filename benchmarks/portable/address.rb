@@ -2,18 +2,32 @@
 
 require 'json'
 require 'anyvali'
+require 'json_schemer'
 
 schema, context, = AnyVali.import(JSON.parse(File.read('address.json')))
-good = { 'name' => 'User', 'city' => 'Durban', 'postcode' => '4001', 'extra' => true }
-bad = good.merge('postcode' => 'X')
-parse = ->(input) { schema.safe_parse(input, context: context).success? }
-raise 'Unexpected result' unless parse.call(good) && !parse.call(bad)
-
+reference = JSONSchemer.schema(JSON.parse(File.read('address.schema.json')))
+cases = JSON.parse(File.read('cases.json'))
+checks = {
+  'AnyVali' => ->(x) { schema.safe_parse(x, context: context).success? },
+  'JSONSchemer' => ->(x) { reference.valid?(x) }
+}.to_a
+checks.each do |name, valid|
+  cases.each_with_index do |x, i|
+    raise "#{name} failed case #{i}" unless valid.call(x) == i.even?
+  end
+end
+batches = { 'valid' => cases.each_slice(2).map(&:first),
+            'invalid' => cases.each_slice(2).map(&:last), 'mixed' => cases }
 6.times do
-  start = Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)
-  count = 10_000.times.count { |i| parse.call(i.even? ? good : bad) }
-  elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond) - start
-  raise 'Unexpected count' unless count == 5000
+  checks.each do |name, valid|
+    batches.each do |mode, batch|
+      start = Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond)
+      count = 5000.times.count { |i| valid.call(batch[i % batch.length]) }
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC, :nanosecond) - start
+      raise name unless count == { 'valid'=>5000, 'invalid'=>0, 'mixed'=>2500 }.fetch(mode)
 
-  puts "ns #{elapsed}"
+      puts "ns #{name} #{mode} #{elapsed}"
+    end
+  end
+  checks.reverse!
 end

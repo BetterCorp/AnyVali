@@ -1,0 +1,8 @@
+name: portable_address
+publish_to: none
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+dependencies:
+  anyvali:
+    path: ../../sdk/dart
+  json_schema: 5.2.3

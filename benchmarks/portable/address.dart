@@ -1,22 +1,35 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:anyvali/anyvali.dart' as av;
+import 'package:json_schema/json_schema.dart';
 
 void main() {
   final schema = av.importSchema(jsonDecode(File('address.json').readAsStringSync()));
-  final good = {'name':'User', 'city':'Durban', 'postcode':'4001', 'extra':true};
-  final bad = {...good, 'postcode':'X'};
-  if (!schema.safeParse(good).success || schema.safeParse(bad).success) {
-    throw StateError('Unexpected result');
-  }
-  for (var j = 0; j < 6; j++) {
-    var count = 0;
-    final timer = Stopwatch()..start();
-    for (var i = 0; i < 10000; i++) {
-      if (schema.safeParse(i.isEven ? good : bad).success) count++;
+  final reference = JsonSchema.create(File('address.schema.json').readAsStringSync());
+  final cases = jsonDecode(File('cases.json').readAsStringSync()) as List;
+  final checks = <String,bool Function(dynamic)>{
+    'AnyVali': (x) => schema.safeParse(x).success,
+    'json_schema': (x) => reference.validate(x).isValid,
+  }.entries.toList();
+  for (final check in checks) {
+    for (var i=0; i<cases.length; i++) {
+      if (check.value(cases[i]) != i.isEven) throw StateError('${check.key} failed case $i');
     }
-    timer.stop();
-    if (count != 5000) throw StateError('Unexpected count');
-    print('ns ${timer.elapsedTicks * 1000000000 ~/ timer.frequency}');
+  }
+  for (var round=0; round<6; round++) {
+    for (final check in round.isEven ? checks : checks.reversed) {
+      for (final batch in {'valid':5000,'invalid':0,'mixed':2500}.entries) {
+        final inputs = [for (var i=0;i<cases.length;i++)
+          if (batch.key=='mixed' || i.isEven==(batch.key=='valid')) cases[i]];
+        var count=0;
+        final timer = Stopwatch()..start();
+        for (var i=0; i<5000; i++) {
+          if (check.value(inputs[i % inputs.length])) count++;
+        }
+        timer.stop();
+        if (count != batch.value) throw StateError(check.key);
+        print('ns ${check.key} ${batch.key} ${timer.elapsedTicks * 1000000000 ~/ timer.frequency}');
+      }
+    }
   }
 }

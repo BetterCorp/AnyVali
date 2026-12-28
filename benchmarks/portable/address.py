@@ -1,18 +1,50 @@
 import json
+from pathlib import Path
 from time import perf_counter_ns
 
 import anyvali
+from jsonschema import Draft7Validator
+from pydantic import BaseModel, Field, ValidationError
 
-with open("address.json", encoding="utf-8") as source:
-    schema = anyvali.import_schema(json.load(source))
-good = dict(name="User", city="Durban", postcode="4001", extra=True)
-bad = dict(good, postcode="X")
-if not schema.safe_parse(good).success or schema.safe_parse(bad).success:
-    raise ValueError("Unexpected result")
+
+class Address(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    city: str = Field(min_length=2, max_length=80)
+    postcode: str = Field(min_length=4, max_length=12)
+
+
+def pydantic_valid(value):
+    try:
+        Address.model_validate(value, strict=True)
+        return True
+    except ValidationError:
+        return False
+
+
+schema = anyvali.import_schema(json.loads(Path("address.json").read_text()))
+reference = Draft7Validator(json.loads(Path("address.schema.json").read_text()))
+cases = json.loads(Path("cases.json").read_text())
+validators = [
+    ("AnyVali", lambda x: schema.safe_parse(x).success),
+    ("Pydantic", pydantic_valid),
+    ("jsonschema", reference.is_valid),
+]
+for name, validate in validators:
+    for i, value in enumerate(cases):
+        if validate(value) != (i % 2 == 0):
+            raise ValueError(f"{name} failed case {i}")
+
 for _ in range(6):
-    start = perf_counter_ns()
-    count = sum(schema.safe_parse(bad if i % 2 else good).success for i in range(10000))
-    elapsed = perf_counter_ns() - start
-    if count != 5000:
-        raise ValueError("Unexpected count")
-    print("ns", elapsed)
+    for name, validate in validators:
+        for mode, samples, expected in [
+            ("valid", cases[::2], 5000),
+            ("invalid", cases[1::2], 0),
+            ("mixed", cases, 2500),
+        ]:
+            start = perf_counter_ns()
+            count = sum(validate(samples[i % len(samples)]) for i in range(5000))
+            elapsed = perf_counter_ns() - start
+            if count != expected:
+                raise ValueError(f"Unexpected count from {name}")
+            print("ns", name, mode, elapsed)
+    validators.reverse()

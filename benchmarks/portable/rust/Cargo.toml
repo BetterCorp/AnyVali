@@ -11,3 +11,4 @@ path = "address.rs"
 [dependencies]
 anyvali = { path = "../../../sdk/rust" }
 serde_json = { version = "1", features = ["preserve_order"] }
+jsonschema = { version = "=0.33.0", default-features = false }

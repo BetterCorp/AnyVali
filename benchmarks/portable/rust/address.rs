@@ -1,19 +1,34 @@
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::time::Instant;
 
 fn main() {
     let doc: Value = serde_json::from_str(include_str!("../address.json")).unwrap();
     let (schema, ctx) = anyvali::import_value(&doc).unwrap();
-    let good = json!({"name":"User","city":"Durban","postcode":"4001","extra":true});
-    let mut bad = good.clone();
-    bad["postcode"] = json!("X");
-    let parse = |input: &Value| schema.safe_parse_with_context(input, &ctx).success;
-    assert!(parse(&good) && !parse(&bad));
+    let rules: Value = serde_json::from_str(include_str!("../address.schema.json")).unwrap();
+    let reference = jsonschema::validator_for(&rules).unwrap();
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../cases.json")).unwrap();
+    let native = |x: &Value| schema.safe_parse_with_context(x, &ctx).success;
+    let other = |x: &Value| reference.is_valid(x);
+    let mut checks: [(&str, &dyn Fn(&Value) -> bool); 2] =
+        [("AnyVali", &native), ("jsonschema-rs", &other)];
+    for (name, check) in checks {
+        for (i, x) in cases.iter().enumerate() {
+            assert_eq!(check(x), i % 2 == 0, "{name} failed case {i}");
+        }
+    }
     for _ in 0..6 {
-        let start = Instant::now();
-        let count = (0..10000).filter(|i| parse(if i % 2 == 0 { &good } else { &bad })).count();
-        let elapsed = start.elapsed();
-        assert_eq!(count, 5000);
-        println!("ns {}", elapsed.as_nanos());
+        for (name, check) in checks {
+            for (mode, expected) in [("valid",5000),("invalid",0),("mixed",2500)] {
+                let inputs: Vec<_> = cases.iter().enumerate()
+                    .filter(|(i,_)| mode == "mixed" || (i % 2 == 0) == (mode == "valid"))
+                    .map(|(_,x)| x).collect();
+                let start = Instant::now();
+                let count = (0..5000).filter(|i| check(inputs[i % inputs.len()])).count();
+                let elapsed = start.elapsed();
+                assert_eq!(count, expected);
+                println!("ns {name} {mode} {}", elapsed.as_nanos());
+            }
+        }
+        checks.reverse();
     }
 }

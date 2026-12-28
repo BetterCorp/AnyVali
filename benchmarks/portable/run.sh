@@ -1,23 +1,40 @@
 #!/usr/bin/env bash
-# Each process emits six elapsed nanosecond totals for 10,000 alternating parses.
 set -euo pipefail
+shopt -s inherit_errexit
 cd "$(dirname "$0")"
 sdk=../../sdk
-mkdir -p ../results
+mkdir -p ../results/deps
 
 run_sample() {
   case "$1" in
     js) node address.js ;;
-    python) PYTHONPATH="$sdk/python/src" python3 address.py ;;
-    php) php address.php ;;
-    go) (cd "$sdk/go" && go run ../../benchmarks/portable/address.go) ;;
+    python)
+      python3 -m venv ../results/deps/python
+      local python=../results/deps/python/bin/python
+      "$python" -m pip install -q pydantic==2.12.5 jsonschema==4.25.1 >&2
+      PYTHONPATH="$sdk/python/src" "$python" address.py ;;
+    php)
+      composer install --no-scripts --no-plugins --no-interaction >&2
+      XDEBUG_MODE=off php address.php ;;
+    go) go run -mod=readonly address.go ;;
     csharp) dotnet run --project csharp --configuration Release ;;
-    java) java -cp "$sdk/java/target/classes" Address.java ;;
+    java)
+      mvn -q -B -f pom.xml dependency:build-classpath -Dmdep.outputFile="$PWD/../results/java-classpath" >&2
+      java -cp "$sdk/java/target/classes:$(cat ../results/java-classpath)" Address.java ;;
     cpp)
-      "${CXX:-c++}" -std=c++17 -O3 -I"$sdk/cpp/include" -I"$sdk/cpp/build/_deps/json-src/include" address.cpp -o ../results/address-cpp || return 1
+      if [[ ! -d ../results/deps/usr/include/valijson && ! -d /usr/include/valijson ]]; then
+        (cd ../results/deps && apt-get download libvalijson-dev >&2 && dpkg-deb -x libvalijson-dev_*.deb .)
+      fi
+      "${CXX:-c++}" -std=c++17 -O3 -I"$sdk/cpp/include" -I"$sdk/cpp/build/_deps/json-src/include" \
+        -I../results/deps/usr/include address.cpp -o ../results/address-cpp
       ../results/address-cpp ;;
-    ruby) ruby -I "$sdk/ruby/lib" address.rb ;;
-    dart) dart --packages="$sdk/dart/.dart_tool/package_config.json" address.dart ;;
+    ruby)
+      local gems="$PWD/../results/deps/gems"
+      gem install --install-dir "$gems" --no-document json_schemer -v 2.5.0 >&2
+      GEM_PATH="$gems:$(gem env gempath)" ruby -I "$sdk/ruby/lib" address.rb ;;
+    dart)
+      dart pub get >&2
+      dart address.dart ;;
     rust) cargo run --release --quiet --manifest-path rust/Cargo.toml ;;
     kotlin) gradle -q -p "$sdk/kotlin" --init-script "$PWD/kotlin/benchmark.gradle" portableAddress ;;
     *) echo "Unknown SDK $1" >&2; return 2 ;;
@@ -25,9 +42,6 @@ run_sample() {
 }
 
 for language in "${@:?Specify one or more SDK names}"; do
-  # Filter toolchain chatter. Count samples so partial runs cannot look valid.
-  output=$(run_sample "$language") || { echo "$output" >&2; exit 1; }
-  times=$(printf '%s\n' "$output" | awk '/^ns [0-9]+$/ { if (++n>1) print $2 } END { if(n!=6)exit 1 }' | sort -n) ||
-    { echo "$output" >&2; exit 1; }
-  printf '%s\n' "$times" | awk -v sdk="$language" 'NR==3 {printf "%s mixed address %.1f ns/parse\n",sdk,$1/10000}'
+  output=$(run_sample "$language")
+  python3 report.py "$language" <<< "$output"
 done
