@@ -1,0 +1,36 @@
+{
+  "name": "@anyvali/benchmarks",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "npm run generate && node --test compiler.test.js",
+    "generate": "node generate.js",
+    "vue": "vite",
+    "next": "next dev next",
+    "php": "php -S 127.0.0.1:18761 php/index.php",
+    "build": "npm run generate && vite build --mode compiled --outDir dist/compiled && vite build --outDir dist/runtime && next build next --webpack",
+    "browser": "npm run build && node browser.js",
+    "bundles": "npm run generate && node bundles.js",
+    "bench": "npm run bundles && node run.js",
+    "preview": "php -d display_errors=0 -S 127.0.0.1:18765 -t web/dist/runtime php/preview.php"
+  },
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "@anyvali/compiler": "file:compiler",
+    "@ark/aot": "^3.0.11",
+    "@sinclair/typebox": "^0.34.52",
+    "ajv": "^8.21.0",
+    "anyvali": "file:../sdk/js",
+    "arktype": "^3.0.11",
+    "next": "^16.5.3",
+    "playwright": "^1.66.1",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "valibot": "^1.6.0",
+    "vite": "^8.4.6",
+    "vue": "^3.5.48",
+    "zod": "^4.6.7"
+  }
+}
