@@ -154,6 +154,18 @@ try {
   );
   apps.push(["Next.js", url]);
   for (let i = 0; i < 5; i++) for (const app of apps) await run(...app);
+  // Run outside the timing loop. A failed schema request leaves Next's
+  // server-rendered fields editable but must keep verification disabled.
+  const offline = await browser.newPage();
+  await offline.route("**/address", (route) => route.fulfill({ status: 503 }));
+  await offline.goto(url);
+  const unavailable = offline.getByText("Address validation is unavailable.");
+  await unavailable.waitFor();
+  await offline.locator('[name="city"]').fill("Durban");
+  await offline.locator("form").evaluate((form) => form.requestSubmit());
+  assert.equal(await offline.getByRole("button").isDisabled(), true);
+  assert.equal(await unavailable.isVisible(), true);
+  await offline.close();
   mkdirSync("results", { recursive: true });
   writeFileSync(
     "results/browser.json",

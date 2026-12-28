@@ -13,10 +13,10 @@ export default function Page() {
   const { edited, verify } = useMemo(() => createVerifier(setStatus), []);
   function onSubmit(e) {
     e.preventDefault();
-    verify(e.currentTarget, parse);
+    if (parse) verify(e.currentTarget, parse);
   }
   return (
-    <form onSubmit={onSubmit} onInput={edited}>
+    <form onSubmit={onSubmit} onInput={parse ? edited : undefined}>
       <small>ANYVALI / NEXT.JS + PHP</small>
       <h1>Delivery address</h1>
       <label>
