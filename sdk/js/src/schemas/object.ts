@@ -143,12 +143,9 @@ export class ObjectSchema<
 
       // Only include in result if value is not undefined or it was explicitly present
       if (val !== undefined || hasKey || prop.schema._defaultValue !== ABSENT) {
-        Object.defineProperty(result, key, {
-          value: val,
-          writable: true,
-          enumerable: true,
-          configurable: true,
-        });
+        // The output has no prototype until all keys (including __proto__)
+        // have been assigned, so inherited setters cannot intercept writes.
+        result[key] = val;
       }
 
       ctx.path.pop();
@@ -170,12 +167,7 @@ export class ObjectSchema<
           });
           break;
         case "allow":
-          Object.defineProperty(result, key, {
-            value: obj[key],
-            writable: true,
-            enumerable: true,
-            configurable: true,
-          });
+          result[key] = obj[key];
           break;
       }
     }

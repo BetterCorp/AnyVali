@@ -145,3 +145,14 @@ describe("StringSchema", () => {
     expect(s.parse("hello")).toBe("HELLO");
   });
 });
+
+it("reports exact code point lengths for pairs and lone surrogates", () => {
+  for (const text of ["", "abc", "🎁🎁", "a🎁", "\ud800🎁\udfff", "a\udc00"]) {
+    const n = Array.from(text).length;
+    for (const limit of [0, 1, 2, 3, 4]) {
+      const result = string().minLength(limit).maxLength(limit).safeParse(text);
+      expect(result.success).toBe(n === limit);
+      if (!result.success) expect(result.issues[0].received).toBe(String(n));
+    }
+  }
+});
