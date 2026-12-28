@@ -113,7 +113,7 @@ or choose any targets below. First build the selected SDKs with
 above through `npm run bench` to build the Vite bundles. The runner needs
 Bash 4.4+, Python 3 and the chosen toolchains. It downloads benchmark
 dependencies separately from the SDK manifests. C++ needs Valijson headers
-or Debian/Ubuntu apt indexes to extract them locally. Dart needs 3.13+.
+or curl, sha256sum and dpkg-deb to fetch and verify the Ubuntu 24.04 headers. Dart needs 3.13+.
 
 | Target | Comparisons |
 |---|---|

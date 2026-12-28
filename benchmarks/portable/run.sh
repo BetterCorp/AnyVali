@@ -23,7 +23,11 @@ run_sample() {
       java -cp "$sdk/java/target/classes:$(cat ../results/java-classpath)" Address.java ;;
     cpp)
       if [[ ! -d ../results/deps/usr/include/valijson && ! -d /usr/include/valijson ]]; then
-        (cd ../results/deps && apt-get download libvalijson-dev >&2 && dpkg-deb -x libvalijson-dev_*.deb .)
+        local deb=../results/deps/valijson.deb
+        curl -fsSL --retry 3 -o "$deb" \
+          https://archive.ubuntu.com/ubuntu/pool/universe/v/valijson/libvalijson-dev_1.0+repack-3_all.deb
+        echo "586f0d3c79158a1eebc8dc1851ec6a15e449e1f630e945e63613615b881cc18f  $deb" | sha256sum -c - >&2
+        dpkg-deb -x "$deb" ../results/deps
       fi
       "${CXX:-c++}" -std=c++17 -O3 -I"$sdk/cpp/include" -I"$sdk/cpp/build/_deps/json-src/include" \
         -I../results/deps/usr/include address.cpp -o ../results/address-cpp
