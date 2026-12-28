@@ -5,10 +5,23 @@ import { cpus } from "node:os";
 import { valid, invalid, workloads } from "./workloads.js";
 import { exportSchema, importSchema } from "anyvali";
 
+import { addresses, checkouts } from "./inputs.js";
 const rows = [];
+function consume(result) {
+  if (typeof result === "boolean") return Number(result);
+  if (!result.success) {
+    const issues =
+      result.error?.issues ?? result.issues?.issues ?? result.issues;
+    return issues.length;
+  }
+  return result.data.items
+    ? result.data.items.at(-1).cents
+    : result.data.name.length;
+}
+
 const successes = (result) =>
   typeof result === "boolean" ? result : result.success;
-function measure(name, task, mode, fn, good, bad) {
+function measure(name, task, mode, fn, good, bad, varied) {
   const inputs = [good, bad];
   assert.equal(successes(fn(good)), true, name + " " + task);
   assert.equal(successes(fn(bad)), false, name + " " + task);
@@ -18,13 +31,17 @@ function measure(name, task, mode, fn, good, bad) {
     mixed: [0, 0, 1, 0, 0],
   })) {
     let count = 0;
+    const cases = varied ?? [inputs];
     function batch(n) {
       const start = performance.now();
-      for (let i = 0; i < n; i++)
-        count += Number(successes(fn(inputs[pattern[i % pattern.length]])));
+      for (let i = 0; i < n; i++) {
+        const pair = cases[i % cases.length];
+        const output = fn(pair[pattern[i % pattern.length]]);
+        count += varied ? consume(output) : Number(successes(output));
+      }
       return performance.now() - start;
     }
-    let n = pattern.length;
+    let n = pattern.length * cases.length;
     while (n < 100000 && batch(n) < 3) n *= 2;
     const samples = Array.from(
       { length: 15 },
@@ -56,6 +73,7 @@ for (const name of [
   "ajv",
   "typebox",
   "manual",
+  "boolean",
 ]) {
   console.log(name);
   const start = performance.now();
@@ -67,7 +85,7 @@ for (const name of [
     importMs: loaded - start,
     firstMs: performance.now() - loaded,
   });
-  const flag = ["ajv", "typebox", "manual"].includes(name);
+  const flag = ["ajv", "typebox", "manual", "boolean"].includes(name);
   if (!flag) assert.deepEqual(result.data, valid, name);
   for (const x of [
     {},
@@ -85,6 +103,36 @@ for (const name of [
     { ...valid, extra: true },
     invalid,
   );
+}
+const parsers = ["native", "imported", "compiled", "ark", "ark-aot", "zod"];
+for (const [task, prefix, cases, names] of [
+  [
+    "address-varied",
+    "",
+    addresses,
+    [...parsers, "valibot", "boolean", "manual", "ajv", "typebox"],
+  ],
+  ["checkout-varied", "checkout-", checkouts, parsers],
+]) {
+  const reference = await import("./results/" + prefix + "native.mjs");
+  const expected = cases.map(([good]) => reference.parse(good).data);
+  for (const name of names) {
+    const { parse } = await import("./results/" + prefix + name + ".mjs");
+    const flag = ["boolean", "manual", "ajv", "typebox"].includes(name);
+    for (const [index, [good, bad]] of cases.entries()) {
+      const before = structuredClone([good, bad]);
+      const success = parse(good),
+        failure = parse(bad);
+      assert.equal(successes(success), true, name);
+      assert.equal(successes(failure), false, name);
+      if (!flag) {
+        assert.deepEqual(success.data, expected[index], name);
+        assert.ok(consume(failure) > 0, name);
+      }
+      assert.deepEqual([good, bad], before, name);
+    }
+    measure(name, task, flag ? "boolean" : "parse", parse, ...cases[0], cases);
+  }
 }
 for (const [task, schema, good, bad] of workloads) {
   console.log(task);

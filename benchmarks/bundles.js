@@ -2,7 +2,7 @@ import { build } from "vite";
 import { precompile } from "@ark/aot/unplugin";
 import { gzipSync, brotliCompressSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { compile } from "@anyvali/compiler";
+import { compileMany } from "@anyvali/compiler";
 import doc from "./address.generated.anyvali.json" with { type: "json" };
 
 mkdirSync("results", { recursive: true });
@@ -13,7 +13,7 @@ async function measure(name, entry, count = 1) {
     configFile: false,
     publicDir: false,
     logLevel: "error",
-    plugins: name === "ark-aot" ? [precompile.vite()] : [],
+    plugins: name.endsWith("ark-aot") ? [precompile.vite()] : [],
     build: {
       write: false,
       rolldownOptions: { output: { minify: true } },
@@ -49,11 +49,15 @@ for (const name of [
   "ajv",
   "typebox",
   "manual",
+  "boolean",
+  "checkout-native",
+  "checkout-imported",
+  "checkout-compiled",
+  "checkout-ark",
+  "checkout-ark-aot",
+  "checkout-zod",
 ]) {
-  await measure(
-    name,
-    "adapters/" + (name === "ark-aot" ? "ark" : name) + ".js",
-  );
+  await measure(name, "adapters/" + name.replace(/-aot$/, "") + ".js");
 }
 for (const count of [10, 50, 100, 500]) {
   const docs = Array.from({ length: count }, (_, i) => {
@@ -69,19 +73,7 @@ for (const count of [10, 50, 100, 500]) {
       ".map(d=>importSchema(d))",
   );
   await measure("imported", entry, count);
-  writeFileSync(
-    entry,
-    "export const validators=[" +
-      docs
-        .map(
-          (d) =>
-            "(()=>{" +
-            compile(d).replace("export function", "function") +
-            ";return safeParse})()",
-        )
-        .join(",") +
-      "]",
-  );
+  writeFileSync(entry, compileMany(docs));
   await measure("compiled", entry, count);
 }
 console.table(rows);
