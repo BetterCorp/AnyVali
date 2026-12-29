@@ -258,3 +258,13 @@ def test_string_field_subclass_uses_custom_validation():
     assert v.object_({"x": Upper()}).parse({"x": "a"}) == {"x": "A"}
     strict = v.object_({"x": v.string()}, unknown_keys="reject")
     assert not strict.safe_parse({"x": "a", "extra": 1}).success
+
+
+def test_string_subclass_survives_object_parsing():
+    class Label(str):
+        pass
+
+    schema = v.object_({"name": v.string().min_length(2)})
+    label = Label("test")
+    assert schema.parse({"name": label})["name"] is label
+    assert not schema.safe_parse({"name": Label("x")}).success

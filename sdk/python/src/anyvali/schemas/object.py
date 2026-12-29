@@ -73,7 +73,7 @@ class ObjectSchema(BaseSchema[dict[str, Any]]):
                     result[key] = value
                     continue
             # Reuse the canonical message, type and length diagnostics.
-            field._validate(value, ValidationContext(path=[key], issues=issues))
+            result[key] = field._validate(value, ValidationContext(path=[key], issues=issues))
         return ParseResult(not issues, None if issues else result, issues)
 
     def _effective_unknown_keys(self, ctx: ValidationContext) -> UnknownKeyMode:
