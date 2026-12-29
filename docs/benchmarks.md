@@ -15,6 +15,33 @@ A customer types a postcode into a Vue form. PHP has already defined the rule. A
 
 Measured 29 December 2026 on Linux CI workers at [revision 1b17746](https://github.com/BetterCorp/AnyVali/tree/1b17746cf1a0ca643e00659c064c9705b488f732/benchmarks/portable). See [run A](https://github.com/BetterCorp/AnyVali/actions/runs/52502219366) and [run B](https://github.com/BetterCorp/AnyVali/actions/runs/52502208977). Machine load and runtime warmup vary. These results cannot rank programming languages.
 
+## Production dependencies and package size {#footprint}
+
+Eight of the eleven SDKs require no third-party packages. The **direct** column excludes platform libraries, PHP extensions and development tools. Sizes are local Linux x86-64 measurements from 29 December 2026, rounded to KiB (1,024 bytes). Use each row as a baseline for that distribution format. A source tree, a compressed package and a linked program have different contents.
+
+| SDK | Direct | What the application uses | Measured payload | Size (KiB) |
+| --- | ---: | --- | --- | ---: |
+| JavaScript / TypeScript | 0 | Native APIs, including the forms entry point | npm archive / unpacked | 32.6 / 147.0 |
+| Python | 0 | Standard library | Wheel / unpacked | 42.4 / 118.5 |
+| PHP | 0 | mbstring for length and case, ctype and filter for address and format checks | SDK source | 119.2 |
+| Go | 0 | Standard library | Non-test Go source | 116.6 |
+| Java | 0 | JDK and built-in SDK JSON parser | JAR | 92.7 |
+| C# | 0 | .NET including System.Text.Json | NuGet archive / unpacked | 39.5 / 94.6 |
+| Ruby | 0 | Standard libraries for JSON, dates, IP addresses and URIs | Library source | 67.5 |
+| Dart / Flutter | 0 | Dart SDK including dart:convert | Library source | 93.8 |
+| Kotlin | 1 | kotlinx-serialization-json for document interchange | SDK JAR | 151.3 |
+| C++ | 1 | nlohmann/json for JSON values and interchange | AnyVali headers | 95.6 |
+| Rust | 4 | serde for typed conversion, serde_json for interchange, indexmap for field order and regex for patterns | Crate archive / unpacked | 49.9 / 293.5 |
+| CLI | 0 | Includes AnyVali Go and the Go runtime | Stripped Linux executable | 6,660.3 |
+
+**What gets installed?** Archive sizes exclude separately resolved libraries. The Kotlin JVM classpath added serialization core and JetBrains annotations alongside serialization JSON and the Kotlin standard library. The Rust build resolved 19 external crates including the four direct ones and build-time derive machinery. Those crates do not ship as 19 separate runtime libraries. C++ can reuse an existing JSON target or compatible installation. Source counts exclude tests and package metadata. Actual disk use varies with the toolchain, shared caches and filesystem.
+
+To repeat these measurements, use `npm pack --json`, `pip wheel --no-deps`, `dotnet pack -c Release`, `mvn package`, `gradle jar` and `cargo package` in the respective SDKs. Stage the root README for Python and Rust as in the release workflow. Sum archive member lengths for unpacked sizes. For source SDKs sum tracked file lengths under PHP `src`, C++ `include`, Ruby and Dart `lib`, and Go production `.go` files. Build the CLI with `go build -ldflags="-s -w"`. Inspect the graphs with `gradle dependencies --configuration runtimeClasspath` and `cargo tree -e normal`.
+
+### Rust format check
+
+A separate local release test called the email validator with the same valid address 10,000 times per batch over five batches. The median batch average fell from **70,367 ns to 47 ns per call** after caching fixed patterns. The stripped test executable changed from 2,136,952 to 2,134,688 bytes (Rust 1.101.0). This isolates repeated pattern compilation. It does not measure a full parse, cold start or user-supplied patterns. The address comparisons below retain their original CI results.
+
 ## JavaScript / TypeScript {#js}
 
 Node 24. Compiled AnyVali beat Zod in mixed traffic in both runs. ArkType AOT led among parsers, and TypeBox led among boolean checks. The uncompiled AnyVali importer was slower than Zod. The larger varied workload below changes the ranking.

@@ -25,6 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: python3 -m unittest discover -s tools/site -p 'test_*.py'
+      - run: python3 tools/release/check_dependencies.py
       - id: check
         env:
           COMMIT_MSG: ${{ github.event.head_commit.message }}
@@ -161,6 +162,11 @@ jobs:
           cache-dependency-path: sdk/go/go.sum
       - run: chmod +x runner.sh
       - run: ./runner.sh ci go
+      - name: Check production Go modules
+        working-directory: sdk/go
+        run: |
+          go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u > "$RUNNER_TEMP/modules.txt"
+          diff -u <(printf '%s\n' github.com/BetterCorp/AnyVali/sdk/go) "$RUNNER_TEMP/modules.txt"
       - name: Portable address benchmark
         if: matrix.go-version == '1.26.12'
         run: bash benchmarks/portable/run.sh go
@@ -338,6 +344,10 @@ jobs:
           working-directory: sdk/ruby
       - run: chmod +x runner.sh
       - run: ./runner.sh ci ruby
+      - name: Check gem runtime dependencies
+        working-directory: sdk/ruby
+        run: |
+          ruby -e 'deps = Gem::Specification.load("anyvali.gemspec").runtime_dependencies; abort deps.inspect unless deps.empty?'
       - name: Portable address benchmark
         if: matrix.ruby-version == '3.3'
         run: bash benchmarks/portable/run.sh ruby
@@ -424,6 +434,12 @@ jobs:
         with:
           sdk: ${{ matrix.sdk }}
       - run: bash runner.sh ci dart
+      - name: Check Dart runtime dependencies
+        if: matrix.sdk == 'stable'
+        working-directory: sdk/dart
+        run: |
+          dart pub deps --json > "$RUNNER_TEMP/deps.json"
+          jq -e '[.packages[] | select(.kind == "root") | .directDependencies] == [[]]' "$RUNNER_TEMP/deps.json"
       - name: Portable address benchmark
         if: matrix.sdk == 'stable'
         run: bash benchmarks/portable/run.sh dart
@@ -453,6 +469,11 @@ jobs:
           cache: false
       - name: Build CLI
         run: cd cli && go build -o anyvali .
+      - name: Check production Go modules
+        working-directory: cli
+        run: |
+          go list -deps -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u > "$RUNNER_TEMP/modules.txt"
+          diff -u <(printf '%s\n' github.com/BetterCorp/AnyVali/{cli,sdk/go}) "$RUNNER_TEMP/modules.txt"
       - name: Test CLI
         run: cd cli && go test -v ./... 2>&1
       - name: Check Go vulnerabilities

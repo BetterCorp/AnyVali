@@ -1,4 +1,5 @@
 use regex::Regex;
+use std::sync::OnceLock;
 
 /// Validate a string value against a named format.
 pub fn validate_format(format: &str, value: &str) -> bool {
@@ -19,21 +20,24 @@ pub fn validate_format(format: &str, value: &str) -> bool {
 
 fn validate_email(value: &str) -> bool {
     // Basic email validation: must have @, then a dot after @
-    let re = Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap();
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"^[^\s@]+@[^\s@]+\.[^\s@]+$").unwrap());
     re.is_match(value)
 }
 
 fn validate_url(value: &str) -> bool {
     // Must start with http:// or https://
-    let re = Regex::new(r"^https?://[^\s]+$").unwrap();
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"^https?://[^\s]+$").unwrap());
     re.is_match(value)
 }
 
 fn validate_uuid(value: &str) -> bool {
-    let re = Regex::new(
-        r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-    )
-    .unwrap();
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| {
+        Regex::new(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+            .unwrap()
+    });
     re.is_match(value)
 }
 
@@ -100,7 +104,8 @@ fn is_valid_ipv6_group(group: &str) -> bool {
 
 fn validate_date(value: &str) -> bool {
     // YYYY-MM-DD
-    let re = Regex::new(r"^(\d{4})-(\d{2})-(\d{2})$").unwrap();
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$").unwrap());
     if let Some(caps) = re.captures(value) {
         let year: u32 = caps[1].parse().unwrap();
         let month: u32 = caps[2].parse().unwrap();
@@ -113,10 +118,11 @@ fn validate_date(value: &str) -> bool {
 
 fn validate_datetime(value: &str) -> bool {
     // YYYY-MM-DDTHH:MM:SS with timezone (Z or +/-HH:MM)
-    let re = Regex::new(
-        r"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d+)?(Z|[+-]\d{2}:\d{2})$",
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(
+        r"^([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$",
     )
-    .unwrap();
+    .unwrap());
     if let Some(caps) = re.captures(value) {
         let year: u32 = caps[1].parse().unwrap();
         let month: u32 = caps[2].parse().unwrap();

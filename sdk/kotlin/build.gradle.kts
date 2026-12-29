@@ -1,6 +1,5 @@
 plugins {
     kotlin("jvm") version "2.5.0"
-    kotlin("plugin.serialization") version "2.5.0"
     id("com.vanniktech.maven.publish") version "0.37.0"
     jacoco
 }
@@ -20,7 +19,18 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
+val runtimeModules = configurations.runtimeClasspath.map { config ->
+    config.allDependencies.map { "${it.group}:${it.name}" }.toSet()
+}
+
 tasks.test {
+    inputs.property("runtimeModules", runtimeModules)
+    doFirst {
+        check(runtimeModules.get() == setOf(
+            "org.jetbrains.kotlin:kotlin-stdlib",
+            "org.jetbrains.kotlinx:kotlinx-serialization-json",
+        )) { "Review Kotlin runtime dependencies: ${runtimeModules.get()}" }
+    }
     useJUnitPlatform()
     finalizedBy(tasks.jacocoTestReport)
 }
