@@ -1,0 +1,20 @@
+// Use the SDK's existing Gradle dependencies without publishing benchmark code.
+rootProject {
+    afterEvaluate { project ->
+        def directory = project.file('../../benchmarks/portable')
+        project.dependencies.add('testImplementation',
+            project.dependencies.platform('com.fasterxml.jackson:jackson-bom:2.18.13'))
+        project.dependencies.add('testImplementation', 'com.fasterxml.jackson.core:jackson-databind')
+        project.dependencies.add('testImplementation', 'com.networknt:json-schema-validator:1.5.6')
+        project.sourceSets.test.kotlin.srcDir(new File(directory, 'kotlin'))
+        project.tasks.register('portableAddress', JavaExec) {
+            dependsOn project.tasks.named('testClasses')
+            classpath = project.sourceSets.test.runtimeClasspath
+            mainClass.set('AddressKt')
+            workingDir directory
+            javaLauncher.set(project.javaToolchains.launcherFor {
+                languageVersion.set(JavaLanguageVersion.of(21))
+            })
+        }
+    }
+}

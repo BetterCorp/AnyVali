@@ -4,6 +4,30 @@ import 'package:test/test.dart';
 
 /// Check typed builders, parsing, Flutter validators, and interchange behavior.
 void main() {
+  test('string object plan matches nested validation and Unicode bounds', () {
+    final schema = av.object({
+      'name': av.string().minLength(2).maxLength(3),
+      'city': av.string().minLength(1),
+    });
+    final nested = av.object({'item': schema});
+    for (final input in <Map<String, dynamic>>[
+      {},
+      {'name': '😀', 'city': null},
+      {'name': '😀a', 'city': 'x', 'extra': true},
+      {'name': '😀😀😀😀', 'city': ''},
+      {'name': av.absent, 'city': 'x'}
+    ]) {
+      final result = schema.safeParse(input);
+      final reference = nested.safeParse({'item': input});
+      expect(result.success, reference.success);
+      expect(result.data, reference.data?['item']);
+      expect(
+          result.issues.map((i) => i.toJson()),
+          reference.issues
+              .map((i) => {...i.toJson(), 'path': i.path.skip(1).toList()}));
+    }
+  });
+
   test('native signed integers keep exact values across the int64 range', () {
     for (final text in [
       '9007199254740993',

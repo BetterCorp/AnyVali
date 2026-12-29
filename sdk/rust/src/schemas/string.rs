@@ -133,6 +133,22 @@ impl Schema for StringSchema {
         "string"
     }
 
+    fn accepts_unchanged(&self, input: &Value) -> Option<bool> {
+        if self.coerce.is_some() || self.pattern.is_some() || self.format.is_some()
+            || self.starts_with.is_some() || self.ends_with.is_some() || self.includes.is_some()
+        {
+            return None;
+        }
+        let Some(s) = input.as_str() else { return Some(false) };
+        let min = self.min_length.unwrap_or(0);
+        let max = self.max_length.unwrap_or(usize::MAX);
+        // UTF-8 uses between one and four bytes per scalar.
+        if s.len() <= max && s.len().div_ceil(4) >= min {
+            return Some(true);
+        }
+        Some(s.len() >= min && (min..=max).contains(&s.chars().count()))
+    }
+
     fn parse_value(
         &self,
         input: &Value,
@@ -140,23 +156,23 @@ impl Schema for StringSchema {
         _ctx: &ParseContext,
     ) -> Result<Value, Vec<ValidationIssue>> {
         // Apply coercions
-        let mut value = input.clone();
+        let mut value = std::borrow::Cow::Borrowed(input);
         if let Some(coercions) = &self.coerce {
             for c in coercions {
                 match c.as_str() {
                     "trim" => {
-                        if let Value::String(s) = &value {
-                            value = Value::String(s.trim().to_string());
+                        if let Value::String(s) = value.as_ref() {
+                            value = std::borrow::Cow::Owned(Value::String(s.trim().to_string()));
                         }
                     }
                     "lower" => {
-                        if let Value::String(s) = &value {
-                            value = Value::String(s.to_lowercase());
+                        if let Value::String(s) = value.as_ref() {
+                            value = std::borrow::Cow::Owned(Value::String(s.to_lowercase()));
                         }
                     }
                     "upper" => {
-                        if let Value::String(s) = &value {
-                            value = Value::String(s.to_uppercase());
+                        if let Value::String(s) = value.as_ref() {
+                            value = std::borrow::Cow::Owned(Value::String(s.to_uppercase()));
                         }
                     }
                     _ => {}
@@ -164,8 +180,8 @@ impl Schema for StringSchema {
             }
         }
 
-        let s = match &value {
-            Value::String(s) => s.clone(),
+        let s = match value.as_ref() {
+            Value::String(s) => s,
             other => {
                 return Err(vec![ValidationIssue {
                     code: INVALID_TYPE.to_string(),
@@ -178,7 +194,11 @@ impl Schema for StringSchema {
         };
 
         let mut issues = Vec::new();
-        let length = s.chars().count();
+        let length = if self.min_length.is_some() || self.max_length.is_some() {
+            s.chars().count()
+        } else {
+            0
+        };
 
         if let Some(min) = self.min_length {
             if length < min {
@@ -207,7 +227,7 @@ impl Schema for StringSchema {
         if let Some(pat) = &self.pattern {
             match Regex::new(pat) {
                 Ok(re) => {
-                    if !re.is_match(&s) {
+                    if !re.is_match(s) {
                         issues.push(ValidationIssue {
                             code: INVALID_STRING.to_string(),
                             path: path.to_vec(),
@@ -267,7 +287,7 @@ impl Schema for StringSchema {
         }
 
         if let Some(fmt) = &self.format {
-            if !validate_format(fmt, &s) {
+            if !validate_format(fmt, s) {
                 issues.push(ValidationIssue {
                     code: INVALID_STRING.to_string(),
                     path: path.to_vec(),
@@ -279,7 +299,7 @@ impl Schema for StringSchema {
         }
 
         if issues.is_empty() {
-            Ok(value)
+            Ok(value.into_owned())
         } else {
             Err(issues)
         }

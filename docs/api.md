@@ -804,7 +804,7 @@ validator.example.com {
 
 ## Further Reading
 
-- **[CLI Reference](https://docs.anyvali.com/docs/cli)** -- all CLI commands and flags
-- **[Portability Guide](https://docs.anyvali.com/docs/portability-guide)** -- design schemas that work across all 10 languages
-- **[Product Overview](https://docs.anyvali.com/docs/overview)** -- architecture and design decisions
+- **[CLI Reference](cli.md)** -- all CLI commands and flags
+- **[Portability Guide](portability-guide.md)** -- design schemas that work across all 11 languages
+- **[Product Overview](overview.md)** -- architecture and design decisions
 - **[Canonical Spec](https://docs.anyvali.com/spec/spec)** -- the normative specification

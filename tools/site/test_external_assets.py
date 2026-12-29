@@ -24,7 +24,7 @@ class ExternalAssetParser(HTMLParser):
 
 class ExternalAssetTests(unittest.TestCase):
     def test_executable_remote_assets_have_integrity(self):
-        for page in (SITE / "index.html", SITE / "examples" / "index.html"):
+        for page in SITE.rglob("index.html"):
             with self.subTest(page=page):
                 parser = ExternalAssetParser()
                 parser.feed(page.read_text(encoding="utf-8"))

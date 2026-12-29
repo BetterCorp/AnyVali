@@ -90,7 +90,21 @@ export class StringSchema extends BaseSchema<string, string> {
     }
 
     const val = input;
-    const length = Array.from(val).length;
+    // UTF-16 length is exact unless a surrogate pair occurs. Avoid creating
+    // an array of characters, including on long unbounded strings.
+    let length = val.length;
+    if ((this._minLength !== undefined && length < 2 * this._minLength) ||
+        (this._maxLength !== undefined && length > this._maxLength)) {
+      for (let i = 0; i + 1 < val.length; i++) {
+        const first = val.charCodeAt(i);
+        if (first < 0xd800 || first > 0xdbff) continue;
+        const second = val.charCodeAt(i + 1);
+        if (second >= 0xdc00 && second <= 0xdfff) {
+          length--;
+          i++;
+        }
+      }
+    }
 
     if (this._minLength !== undefined && length < this._minLength) {
       ctx.issues.push({

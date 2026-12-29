@@ -1,0 +1,32 @@
+{
+    "anyvaliVersion": "1.0",
+    "schemaVersion": "1.1",
+    "root": {
+        "kind": "object",
+        "properties": {
+            "name": {
+                "kind": "string",
+                "minLength": 2,
+                "maxLength": 60
+            },
+            "city": {
+                "kind": "string",
+                "minLength": 2,
+                "maxLength": 80
+            },
+            "postcode": {
+                "kind": "string",
+                "minLength": 4,
+                "maxLength": 12
+            }
+        },
+        "required": [
+            "name",
+            "city",
+            "postcode"
+        ],
+        "unknownKeys": "strip"
+    },
+    "definitions": {},
+    "extensions": {}
+}

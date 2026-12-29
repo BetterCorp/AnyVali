@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { number, float32, float64, int, int8, int16, int32, int64, uint8, uint16, uint32, uint64, object } from "../../src/index.js";
+import { exportSchema, importSchema, number, float32, float64, int, int8, int16, int32, int64, uint8, uint16, uint32, uint64, object } from "../../src/index.js";
 
 describe("NumberSchema", () => {
   it("accepts valid numbers", () => {
@@ -289,4 +289,19 @@ describe("Uint64Schema", () => {
   it("rejects negative values", () => {
     expect(uint64().safeParse(-1).success).toBe(false);
   });
+});
+
+it("preserves concrete numeric coercion diagnostics after interchange", () => {
+  for (const [kind, schema] of Object.entries({
+    int32: int32(), uint16: uint16(), float32: float32(), float64: float64(),
+  })) {
+    const native = schema.coerce({ from: "string" });
+    for (const validator of [native, importSchema(exportSchema(native))]) {
+      expect(validator.safeParse("bad")).toMatchObject({
+        success: false,
+        issues: [{ code: "coercion_failed", expected: kind, received: "bad", path: [] }],
+      });
+      expect(validator.safeParse("12")).toEqual({ success: true, data: 12 });
+    }
+  }
 });

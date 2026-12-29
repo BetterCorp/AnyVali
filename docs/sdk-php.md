@@ -2,7 +2,7 @@
 
 ## Installation
 
-The PHP SDK is currently distributed from this repository's source releases. The public `anyvali/anyvali` Packagist package is unavailable; a bare `composer require anyvali/anyvali` will not install it. PHP 8.1+ and Composer 2 are required.
+The PHP SDK is currently distributed from this repository's source releases. The public `anyvali/anyvali` Packagist package is unavailable; a bare `composer require anyvali/anyvali` will not install it. Use Composer 2 and PHP 8.1+ with the mbstring, ctype and filter extensions enabled. Composer checks these requirements during installation.
 
 Use a pinned checkout with a [Composer path repository](https://getcomposer.org/doc/05-repositories.md#path). For example, from your application's directory:
 

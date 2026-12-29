@@ -1,5 +1,6 @@
 use regex::Regex;
 use serde_json::Value;
+use std::sync::OnceLock;
 
 use crate::issue_codes::*;
 use crate::types::ValidationIssue;
@@ -10,12 +11,14 @@ use crate::types::ValidationIssue;
 // JS reference rejects coerce into a number -- a cross-language validation
 // bypass. Gate on these before parsing (spec 5.1: decimal only).
 pub(crate) fn is_decimal_int(s: &str) -> bool {
-    Regex::new(r"^-?[0-9]+$").unwrap().is_match(s)
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^-?[0-9]+$").unwrap())
+        .is_match(s)
 }
 
 pub(crate) fn is_decimal_float(s: &str) -> bool {
-    Regex::new(r"^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$")
-        .unwrap()
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^[+-]?([0-9]+\.?[0-9]*|\.[0-9]+)([eE][+-]?[0-9]+)?$").unwrap())
         .is_match(s)
 }
 

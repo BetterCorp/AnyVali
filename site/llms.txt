@@ -10,6 +10,8 @@ Write schemas in your host language using idiomatic builder APIs, export them to
 - Documentation: https://docs.anyvali.com
 - GitHub: https://github.com/BetterCorp/AnyVali
 
+[Performance comparisons across 11 SDKs](https://anyvali.com/benchmarks/)
+
 ## Documentation
 
 For full API reference, specification, and guides, see the documentation site:

@@ -32,14 +32,15 @@ export function orderedCoercions(config: CoercionConfig): string[] | undefined {
   return (config as OrderedConfig)[ORDERED_COERCIONS]?.slice();
 }
 
+const conversions: Record<string, string> = {
+  int: "string->int", int8: "string->int", int16: "string->int", int32: "string->int", int64: "string->int",
+  uint8: "string->int", uint16: "string->int", uint32: "string->int", uint64: "string->int",
+  number: "string->number", float32: "string->number", float64: "string->number", bool: "string->bool",
+};
+
 /** Encode native flag configs in the order used by applyCoercion. */
 export function portableCoercionTokens(config: CoercionConfig, targetType: string): string[] {
   const ordered = orderedCoercions(config);
-  const conversions: Record<string, string> = {
-    int: "string->int", int8: "string->int", int16: "string->int", int32: "string->int", int64: "string->int",
-    uint8: "string->int", uint16: "string->int", uint32: "string->int", uint64: "string->int",
-    number: "string->number", float32: "string->number", float64: "string->number", bool: "string->bool",
-  };
   if (ordered) {
     const firstConversion = ordered.findIndex(operation => operation.startsWith("string->"));
     if (ordered.some(operation => operation.startsWith("string->") && operation !== conversions[targetType])) {
@@ -75,7 +76,11 @@ export function applyCoercion(
   const ordered = orderedCoercions(config);
   if (ordered) {
     for (const operation of ordered) {
-      const target = operation === "string->int" ? "int" : operation === "string->number" ? "number" : "bool";
+      // Preserve concrete numeric diagnostics without changing the operation
+      // when the caller provides no matching schema target.
+      const target = conversions[targetType] === operation
+        ? targetType
+        : operation.slice("string->".length);
       const step = operation.startsWith("string->")
         ? applyCoercion(value, { from: "string" }, target)
         : applyCoercion(value, { [operation]: true }, "string");

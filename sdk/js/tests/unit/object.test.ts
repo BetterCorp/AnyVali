@@ -265,3 +265,18 @@ describe("ObjectSchema", () => {
     expect(s.safeParse([]).success).toBe(false);
   });
 });
+
+it("does not enumerate discarded keys in strip mode", () => {
+  let scans = 0;
+  const input = new Proxy({ name: "Test", extra: true }, {
+    ownKeys(target) {
+      scans++;
+      return Reflect.ownKeys(target);
+    },
+  });
+  const schema = object({ name: string() });
+  expect(schema.parse(input)).toEqual({ name: "Test" });
+  expect(scans).toBe(0);
+  expect(schema.unknownKeys("reject").safeParse(input).success).toBe(false);
+  expect(schema.unknownKeys("allow").parse(input)).toEqual({ name: "Test", extra: true });
+});

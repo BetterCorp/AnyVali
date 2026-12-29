@@ -40,8 +40,11 @@ extra:
 
 nav:
   - Home: index.md
+  - Benchmarks: docs/benchmarks.md
   - Guides:
       - Overview: docs/overview.md
+      - CLI Reference: docs/cli.md
+      - HTTP API: docs/api.md
       - Numeric Semantics: docs/numeric-semantics.md
       - Portability Guide: docs/portability-guide.md
       - Sensitive Data: docs/sensitive-data.md
@@ -64,11 +67,14 @@ nav:
       - JSON Interchange Format: spec/json-format.md
       - Conformance Corpus: spec/corpus/README.md
   - Project:
+      - Development: docs/development.md
+      - Release Process: docs/release-process.md
       - Contributing: CONTRIBUTING.md
       - License: LICENSE
 
 markdown_extensions:
   - admonition
+  - attr_list
   - tables
   - toc:
       permalink: true

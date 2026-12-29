@@ -5,15 +5,20 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Fetch nlohmann/json
-include(FetchContent)
-FetchContent_Declare(
-    json
-    GIT_REPOSITORY https://github.com/nlohmann/json.git
-    GIT_TAG        v3.11.3
-    GIT_SHALLOW    TRUE
-)
-FetchContent_MakeAvailable(json)
+# Respect a parent project's target or an installed compatible package.
+if(NOT TARGET nlohmann_json::nlohmann_json)
+    find_package(nlohmann_json 3.11.3 CONFIG QUIET)
+endif()
+if(NOT TARGET nlohmann_json::nlohmann_json)
+    include(FetchContent)
+    FetchContent_Declare(
+        json
+        GIT_REPOSITORY https://github.com/nlohmann/json.git
+        GIT_TAG        v3.11.3
+        GIT_SHALLOW    TRUE
+    )
+    FetchContent_MakeAvailable(json)
+endif()
 
 # Header-only library
 add_library(anyvali INTERFACE)
@@ -31,6 +36,10 @@ target_link_libraries(anyvali_impl PUBLIC anyvali)
 option(ANYVALI_BUILD_TESTS "Build tests" ON)
 if(ANYVALI_BUILD_TESTS)
     enable_testing()
+    get_target_property(consumer_links anyvali INTERFACE_LINK_LIBRARIES)
+    if(NOT consumer_links STREQUAL "nlohmann_json::nlohmann_json")
+        message(FATAL_ERROR "Review changes to AnyVali consumer dependencies: ${consumer_links}")
+    endif()
 
     add_executable(anyvali_tests
         tests/main.cpp

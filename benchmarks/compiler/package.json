@@ -1,0 +1,9 @@
+{
+  "name": "@anyvali/compiler",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./index.js",
+    "./vite": "./vite.js"
+  }
+}

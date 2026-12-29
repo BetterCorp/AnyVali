@@ -1259,3 +1259,67 @@ fn safe_parse_returns_parse_result() {
     assert!(fail.value.is_none());
     assert!(!fail.issues.is_empty());
 }
+
+#[test]
+fn string_object_decisions_preserve_parsing_semantics() {
+    let ctx = ParseContext::new();
+    let schema = object()
+        .field("name", Box::new(string().min_length(2).max_length(3)))
+        .field("city", Box::new(string().min_length(1)))
+        .field("optional", Box::new(string()))
+        .required(vec!["name", "city"]);
+    for mode in [UnknownKeyMode::Strip, UnknownKeyMode::Allow, UnknownKeyMode::Reject] {
+        let s = schema.clone().unknown_keys(mode);
+        for input in [
+            json!(null), json!({}), json!({"name":"😀a","city":"x","extra":1}),
+            json!({"name":"😀","city":null}), json!({"name":"abcd","city":"","optional":4}),
+        ] {
+            assert_eq!(s.is_valid_with_context(&input, &ctx), s.safe_parse(&input).success);
+        }
+    }
+    let input = json!({"name":"😀a","city":"x","a":0,"b":1});
+    let result = schema.safe_parse(&input);
+    assert_eq!(result.issues.len(), 2);
+    assert_eq!(result.issues[0].received, "a");
+    assert_eq!(result.issues[1].received, "b");
+    let s = schema.unknown_keys(UnknownKeyMode::Strip);
+    assert_eq!(s.parse(&input).unwrap(), json!({"name":"😀a","city":"x"}));
+    let invalid = s.safe_parse(&json!({"name":"😀","city":null}));
+    assert_eq!(invalid.issues[0].received, "1");
+    assert_eq!(invalid.issues[1].code, "invalid_type");
+}
+
+#[test]
+fn object_decisions_honor_transformations_and_invalid_defaults() {
+    let schema = object()
+        .field("x", Box::new(string().coerce(vec!["trim".into()]).min_length(1)))
+        .field_with_default("y", Box::new(string().min_length(2)), json!("a"))
+        .unknown_keys(UnknownKeyMode::Strip);
+    let ctx = ParseContext::new();
+    for input in [json!({"x":" a "}), json!({"x":" ","y":"ab"}), json!({"x":" a ","y":"ab"})] {
+        assert_eq!(schema.is_valid_with_context(&input, &ctx), schema.safe_parse(&input).success);
+    }
+    assert_eq!(schema.parse(&json!({"x":" a ","y":"ab"})).unwrap()["x"], "a");
+}
+
+#[test]
+fn boolean_validation_uses_the_supplied_definitions() {
+    let schema = ref_("#/definitions/Name");
+    let mut ctx = ParseContext::new();
+    let value = json!("Ada");
+    assert!(!schema.is_valid_with_context(&value, &ctx));
+    ctx.definitions.insert("Name".into(), Box::new(string().min_length(2)));
+    assert!(schema.is_valid_with_context(&value, &ctx));
+    assert!(!schema.is_valid_with_context(&json!("A"), &ctx));
+}
+
+#[test]
+fn boolean_validation_checks_length_after_trimming() {
+    let ctx = ParseContext::new();
+    let plain = string().min_length(2);
+    let trimmed = plain.clone().coerce(vec!["trim".into()]);
+    let value = json!(" a ");
+    assert!(plain.is_valid_with_context(&value, &ctx));
+    assert!(!trimmed.is_valid_with_context(&value, &ctx));
+    assert!(trimmed.is_valid_with_context(&json!(" ab "), &ctx));
+}

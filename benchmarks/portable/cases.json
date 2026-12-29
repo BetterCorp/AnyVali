@@ -1,0 +1,22 @@
+[
+  {"name":"User","city":"Durban","postcode":"4001","extra":true},
+  {"name":"User","city":"Durban","postcode":"X","extra":true},
+  {"name":"AB","city":"CD","postcode":"1234"},
+  {"name":"A","city":"CD","postcode":"1234"},
+  {"name":"Avery","city":"Cape Town","postcode":"ABCDEFGH1234"},
+  {"name":"Avery","city":"Cape Town","postcode":"ABCDEFGH12345"},
+  {"city":"London","postcode":"EC1A 1BB","name":"Example"},
+  {"city":"London","postcode":"EC1A 1BB"},
+  {"name":"012345678901234567890123456789012345678901234567890123456789","city":"Berlin","postcode":"10115"},
+  {"name":"0123456789012345678901234567890123456789012345678901234567890","city":"Berlin","postcode":"10115"},
+  {"name":"Sam","city":"01234567890123456789012345678901234567890123456789012345678901234567890123456789","postcode":"2000"},
+  {"name":"Sam","city":"012345678901234567890123456789012345678901234567890123456789012345678901234567890","postcode":"2000"},
+  {"name":"Alex","city":"Oslo","postcode":"0150","extra":false},
+  {"name":"Alex","city":"O","postcode":"0150"},
+  {"name":"Robin","city":"Tokyo","postcode":"100-0001"},
+  {"name":"Robin","city":false,"postcode":"100-0001"},
+  {"name":"Test","city":"Lima","postcode":"15001"},
+  {"name":"Test","city":"Lima","postcode":15001},
+  {"name":"Demo","city":"Paris","postcode":"75001"},
+  {"name":null,"city":"Paris"}
+]

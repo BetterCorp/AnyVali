@@ -225,3 +225,58 @@ class TestNullable:
         schema = v.nullable(v.string())
         result = schema.safe_parse(42)
         assert not result.success
+
+
+def test_string_fields_match_general_object_pipeline():
+    from anyvali.schemas.base import BaseSchema
+
+    schema = v.object_({
+        "name": v.string().min_length(2).max_length(3),
+        "city": v.string().min_length(1),
+        "optional": v.string(),
+    }, required=["name", "city"])
+    for value in [
+        {}, {"name": "😀", "city": None}, {"name": "😀a", "city": "x", "extra": 1},
+        {"name": "abcd", "city": "", "optional": 42}, {"city": "x"}, None,
+    ]:
+        assert schema.safe_parse(value) == BaseSchema.safe_parse(schema, value)
+
+
+def test_complex_string_fields_still_use_pipeline():
+    schema = v.object_({"x": v.string().starts_with("a"), "y": v.string().default("b")})
+    assert not schema.safe_parse({"x": "b"}).success
+    assert schema.parse({"x": "a"}) == {"x": "a", "y": "b"}
+
+
+def test_string_field_subclass_uses_custom_validation():
+    from anyvali.schemas.string import StringSchema
+
+    class Upper(StringSchema):
+        def _validate(self, input, ctx):
+            return super()._validate(input, ctx).upper()
+
+    assert v.object_({"x": Upper()}).parse({"x": "a"}) == {"x": "A"}
+    strict = v.object_({"x": v.string()}, unknown_keys="reject")
+    assert not strict.safe_parse({"x": "a", "extra": 1}).success
+
+
+def test_string_subclass_survives_object_parsing():
+    class Label(str):
+        pass
+
+    schema = v.object_({"name": v.string().min_length(2)})
+    label = Label("test")
+    assert schema.parse({"name": label})["name"] is label
+    assert not schema.safe_parse({"name": Label("x")}).success
+
+
+def test_safe_parse_contains_recursion_in_string_subclass():
+    class RecursiveLabel(str):
+        def __len__(self):
+            return len(self)
+
+    schema = v.object_({"name": v.string().min_length(1)})
+    result = schema.safe_parse({"name": RecursiveLabel("Ada")})
+    assert not result.success
+    assert result.issues[0].code == "too_deep"
+    assert schema.parse({"name": "Ada"}) == {"name": "Ada"}

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import shutil
 from pathlib import Path
 
@@ -12,6 +13,11 @@ SOURCE_FILES = [
     Path("CONTRIBUTING.md"),
     Path("LICENSE"),
     Path("docs/overview.md"),
+    Path("docs/benchmarks.md"),
+    Path("docs/cli.md"),
+    Path("docs/api.md"),
+    Path("docs/development.md"),
+    Path("docs/release-process.md"),
     Path("docs/numeric-semantics.md"),
     Path("docs/portability-guide.md"),
     Path("docs/sensitive-data.md"),
@@ -39,18 +45,6 @@ STATIC_FILES = [
 ]
 
 
-def rewrite_home_links(text: str) -> str:
-    return (
-        text.replace("(docs/overview.md)", "(docs/overview.md)")
-        .replace("(docs/numeric-semantics.md)", "(docs/numeric-semantics.md)")
-        .replace("(docs/portability-guide.md)", "(docs/portability-guide.md)")
-        .replace("(docs/sdk-authors-guide.md)", "(docs/sdk-authors-guide.md)")
-        .replace("(spec/spec.md)", "(spec/spec.md)")
-        .replace("(spec/json-format.md)", "(spec/json-format.md)")
-        .replace("(spec/corpus/README.md)", "(spec/corpus/README.md)")
-    )
-
-
 def destination_for(source: Path) -> Path:
     if source == Path("README.md"):
         return OUTPUT_DIR / "index.md"
@@ -74,9 +68,18 @@ def main() -> None:
     for relative_source in SOURCE_FILES:
         source_path = ROOT / relative_source
         content = source_path.read_text(encoding="utf-8")
-        if relative_source == Path("README.md"):
-            content = rewrite_home_links(content)
 
+        if relative_source == Path("README.md"):
+            # Package registries need absolute links. Inside MkDocs use local routes.
+            content = re.sub(
+                r"\]\(https://github\.com/BetterCorp/AnyVali/blob/(?:master|[0-9a-f]{40})/(?=docs/|LICENSE|CONTRIBUTING\.md)",
+                "](",
+                content,
+            )
+            content = content.replace('src="https://raw.githubusercontent.com/BetterCorp/AnyVali/master/logo.png"',
+                                      'src="assets/logo.png"')
+            content = content.replace('href="https://github.com/BetterCorp/AnyVali/blob/master/CONTRIBUTING.md"',
+                                      'href="CONTRIBUTING/"')
         destination_path = destination_for(relative_source)
         destination_path.parent.mkdir(parents=True, exist_ok=True)
         destination_path.write_text(content, encoding="utf-8")

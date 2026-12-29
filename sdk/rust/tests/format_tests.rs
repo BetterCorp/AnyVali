@@ -162,3 +162,15 @@ fn unknown_format_passes() {
     let s = string().format("custom-format");
     assert!(s.parse(&json!("anything")).is_ok());
 }
+
+#[test]
+fn date_formats_reject_non_ascii_digits_without_panicking() {
+    for (format, value) in [
+        ("date", "２０２４-02-29"),
+        ("date-time", "2024-02-29T１２:00:00Z"),
+    ] {
+        let result = string().format(format).safe_parse(&json!(value));
+        assert!(!result.success);
+        assert_eq!(result.issues[0].code, "invalid_string");
+    }
+}
