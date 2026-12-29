@@ -775,3 +775,18 @@ h3 {
     padding: 1.2rem;
   }
 }
+
+.benchmark-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  margin: 2rem 0;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--line);
+  background: linear-gradient(110deg, #172c4e, #201e44);
+}
+.benchmark-callout div { max-width: 66ch; }
+.benchmark-callout p:last-child { color: var(--muted); line-height: 1.6; }

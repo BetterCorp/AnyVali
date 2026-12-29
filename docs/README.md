@@ -621,10 +621,11 @@ initForm("#signup", {
 
 ## Further Reading
 
-- **[Numeric Semantics](https://docs.anyvali.com/docs/numeric-semantics)** — Why `number` = float64 and `int` = int64, and how to choose the right numeric type
-- **[Portability Guide](https://docs.anyvali.com/docs/portability-guide)** — Design schemas that work across all 10 languages
-- **[SDK Authors Guide](https://docs.anyvali.com/docs/sdk-authors-guide)** — How to implement a new AnyVali SDK
-- **[Product Overview](https://docs.anyvali.com/docs/overview)** — Architecture, design decisions, and comparison with Zod/JSON Schema/etc.
+- **[Benchmarks](benchmarks.md)** — Compare validators in all 11 SDK languages
+- **[Numeric Semantics](numeric-semantics.md)** — Why `number` = float64 and `int` = int64, and how to choose the right numeric type
+- **[Portability Guide](portability-guide.md)** — Design schemas that work across all 11 languages
+- **[SDK Authors Guide](sdk-authors-guide.md)** — How to implement a new AnyVali SDK
+- **[Product Overview](overview.md)** — Architecture, design decisions, and comparison with Zod/JSON Schema/etc.
 - **[Canonical Spec](https://docs.anyvali.com/spec/spec)** — The normative specification
 - **[JSON Format Spec](https://docs.anyvali.com/spec/json-format)** — The interchange format in detail
-- **[Development Guide](https://docs.anyvali.com/docs/development)** — Building, testing, and contributing
+- **[Development Guide](development.md)** — Building, testing, and contributing

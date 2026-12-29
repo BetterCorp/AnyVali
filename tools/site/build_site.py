@@ -4,6 +4,7 @@ import json
 import shutil
 from pathlib import Path
 
+from markdown import Markdown
 from PIL import Image
 
 
@@ -59,10 +60,23 @@ def build_favicons(destination: Path) -> None:
     )
 
 
+def build_benchmarks(destination: Path) -> None:
+    # Render the same report as MkDocs, including stable section anchors.
+    report = (ROOT / "docs/benchmarks.md").read_text(encoding="utf-8")
+    renderer = Markdown(extensions=["tables", "attr_list", "toc"],
+                        extension_configs={"toc": {"toc_depth": "2-2"}})
+    content = renderer.convert(report)
+    page = destination / "benchmarks/index.html"
+    template = page.read_text(encoding="utf-8")
+    page.write_text(template.replace("<!-- toc -->", renderer.toc)
+                    .replace("<!-- report -->", content), encoding="utf-8")
+
+
 def main() -> None:
     shutil.rmtree(OUTPUT_DIR, ignore_errors=True)
     shutil.copytree(SOURCE_DIR, OUTPUT_DIR)
     build_favicons(OUTPUT_DIR)
+    build_benchmarks(OUTPUT_DIR)
 
 
 if __name__ == "__main__":

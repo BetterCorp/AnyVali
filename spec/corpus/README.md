@@ -59,7 +59,7 @@ Each `.json` file in this corpus is a test suite with the following structure:
   - `received` (string): What was received (optional in test, but present when
     the spec defines it).
 
-The shared [interchange corpus](../interchange-corpus/) covers
+The shared [interchange corpus](https://github.com/BetterCorp/AnyVali/tree/master/spec/interchange-corpus) covers
 JS, Python, and C# native document roundtrips and their regression cases. Those SDK runners
 load both corpora. The interchange cases additionally use these fields:
 

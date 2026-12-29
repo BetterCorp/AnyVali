@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Validation benchmarks across 11 SDKs | AnyVali</title>
+    <meta name="description" content="Compare AnyVali with language-specific validators on the same form. Explore parsing, boolean checks, bundle sizes and browser measurements." />
+    <link rel="canonical" href="https://anyvali.com/benchmarks/" />
+    <link rel="icon" href="../favicon.ico" />
+    <link rel="stylesheet" href="../styles.css" />
+    <link rel="stylesheet" href="report.css" />
+  </head>
+  <body>
+    <div class="page-shell">
+      <header class="topbar">
+        <a class="brand" href="../"><img src="../assets/brand/logo.png" alt="" />AnyVali</a>
+        <nav class="nav" aria-label="Main">
+          <a href="../#languages">SDKs</a>
+          <a href="../examples/">Examples</a>
+          <a href="https://docs.anyvali.com" class="nav-cta">Read Docs</a>
+        </nav>
+      </header>
+      <main class="report">
+        <nav class="contents" aria-label="Report sections">
+          <p class="eyebrow">Jump to</p>
+          <!-- toc -->
+        </nav>
+        <article>
+          <p class="eyebrow">Benchmark report / 11 SDKs</p>
+          <!-- report -->
+        </article>
+      </main>
+    </div>
+    <template id="explorer">
+      <section class="explorer" aria-label="Compare address timings">
+        <div class="controls">
+          <label>Language <select id="language"></select></label>
+          <label>Traffic <select id="traffic">
+            <option value="Mixed">50% valid</option>
+            <option value="Valid">Valid</option>
+            <option value="Invalid">Invalid</option>
+          </select></label>
+          <label>Run <select id="run"><option>A</option><option>B</option></select></label>
+        </div>
+        <p>Median ns per call · Shorter bars are faster</p>
+        <div class="bars" aria-live="polite"></div>
+        <p>Parsing can return data and detailed errors. Boolean checks only answer yes or no.
+          <a class="detail">See both runs ↓</a></p>
+      </section>
+    </template>
+    <script src="report.js"></script>
+  </body>
+</html>

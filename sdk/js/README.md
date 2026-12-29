@@ -26,6 +26,6 @@ The ESM package includes TypeScript declarations. Import DOM helpers from
 `anyvali/forms`. When sharing schemas with browsers, expose only public
 validation rules and validate incoming requests again on the server.
 
-[JavaScript SDK guide](https://github.com/BetterCorp/AnyVali/blob/master/docs/sdk-js.md) · [Framework examples](https://github.com/BetterCorp/AnyVali/tree/master/benchmarks) · [Project documentation](https://docs.anyvali.com)
+[JavaScript SDK guide](https://github.com/BetterCorp/AnyVali/blob/master/docs/sdk-js.md) · [Framework examples](https://github.com/BetterCorp/AnyVali/tree/1b17746cf1a0ca643e00659c064c9705b488f732/benchmarks) · [Project documentation](https://docs.anyvali.com)
 
 MIT licensed.

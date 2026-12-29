@@ -6,6 +6,7 @@ COPY tools/site/requirements.txt tools/site/requirements.txt
 RUN pip install --no-cache-dir -r tools/site/requirements.txt
 
 COPY tools/site/build_site.py tools/site/build_site.py
+COPY docs/benchmarks.md docs/benchmarks.md
 COPY site site
 COPY logo.png logo.png
 

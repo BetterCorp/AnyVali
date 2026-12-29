@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="logo.png" alt="AnyVali" width="200" />
+  <img src="https://raw.githubusercontent.com/BetterCorp/AnyVali/master/logo.png" alt="AnyVali" width="200" />
 </p>
 
 <h1 align="center">AnyVali</h1>
@@ -24,7 +24,7 @@
   <a href="https://anyvali.com">Website</a> &middot;
   <a href="https://docs.anyvali.com">Docs</a> &middot;
   <a href="https://github.com/BetterCorp/AnyVali/issues">Issues</a> &middot;
-  <a href="CONTRIBUTING.md">Contributing</a>
+  <a href="https://github.com/BetterCorp/AnyVali/blob/master/CONTRIBUTING.md">Contributing</a>
 </p>
 
 ---
@@ -39,9 +39,13 @@ AnyVali lets you write validation schemas in your language, then share them acro
 - **Deterministic parsing** -- coerce, default, then validate, in that order
 - **Conformance tested** -- shared test corpus ensures identical behavior across SDKs
 
+## Performance across SDKs
+
+Compare [all 11 SDKs and their alternatives](https://github.com/BetterCorp/AnyVali/blob/092002745785f4a7d87160c929cb4303053598ed/docs/benchmarks.md) on the same address form. The report separates parsing from boolean checks and includes Vue, Next.js and bundle measurements.
+
 ## Install
 
-PHP uses a [pinned Composer source installation](docs/sdk-php.md#installation).
+PHP uses a [pinned Composer source installation](https://github.com/BetterCorp/AnyVali/blob/master/docs/sdk-php.md#installation).
 
 ```bash
 npm install anyvali          # JavaScript / TypeScript
@@ -171,7 +175,7 @@ final result = user.safeParse(input);
 // TextFormField(validator: av.string().format('email').validator())
 ```
 
-See the [Dart SDK guide](docs/sdk-dart.md) for installation and Flutter forms.
+See the [Dart SDK guide](https://github.com/BetterCorp/AnyVali/blob/master/docs/sdk-dart.md) for installation and Flutter forms.
 </details>
 
 ## Type Inference
@@ -247,7 +251,7 @@ const clear = decrypt(Credentials, stored, (path, value) =>
 );
 ```
 
-Sensitive objects and arrays are encrypted as one opaque value. See the [sensitive data guide](docs/sensitive-data.md) for behavior, security boundaries, and every SDK's API names.
+Sensitive objects and arrays are encrypted as one opaque value. See the [sensitive data guide](https://github.com/BetterCorp/AnyVali/blob/master/docs/sensitive-data.md) for behavior, security boundaries, and every SDK's API names.
 
 ## Forms
 
@@ -318,11 +322,11 @@ The portable JSON format:
 | Java | `com.anyvali:anyvali` | v0.0.1 |
 | C# | [`AnyVali`](https://www.nuget.org/packages/AnyVali) | v0.0.1 |
 | Rust | [`anyvali`](https://crates.io/crates/anyvali) | v0.0.1 |
-| PHP | [`anyvali/anyvali` from source](docs/sdk-php.md#installation) | Pinned repository release |
+| PHP | [`anyvali/anyvali` from source](https://github.com/BetterCorp/AnyVali/blob/master/docs/sdk-php.md#installation) | Pinned repository release |
 | Ruby | [`anyvali`](https://rubygems.org/gems/anyvali) | v0.0.1 |
 | Kotlin | `com.anyvali:anyvali` | v0.0.1 |
 | C++ | `anyvali` (CMake) | v0.0.1 |
-| Dart / Flutter | [`anyvali` from source](docs/sdk-dart.md#installation) | Source package (not yet published) |
+| Dart / Flutter | [`anyvali` from source](https://github.com/BetterCorp/AnyVali/blob/master/docs/sdk-dart.md#installation) | Source package (not yet published) |
 
 ## CLI & HTTP API
 
@@ -346,7 +350,7 @@ curl -X POST http://localhost:8080/validate/user \
 
 Pre-built binaries for Linux, macOS, and Windows are available on the [releases page](https://github.com/BetterCorp/AnyVali/releases). Docker image: `docker pull anyvali/cli`.
 
-See the [CLI Reference](https://docs.anyvali.com/docs/cli) and [HTTP API Reference](https://docs.anyvali.com/docs/api) for full documentation.
+See the [CLI Reference](https://github.com/BetterCorp/AnyVali/blob/master/docs/cli.md) and [HTTP API Reference](https://github.com/BetterCorp/AnyVali/blob/master/docs/api.md) for full documentation.
 
 ## Schema Types
 
@@ -364,15 +368,16 @@ See the [CLI Reference](https://docs.anyvali.com/docs/cli) and [HTTP API Referen
 
 | Guide | Description |
 |-------|-------------|
+| [Benchmarks](https://github.com/BetterCorp/AnyVali/blob/092002745785f4a7d87160c929cb4303053598ed/docs/benchmarks.md) | Compare all 11 SDKs with other validators, including browser and bundle measurements |
 | [Getting Started](https://docs.anyvali.com) | Installation, API reference, examples |
-| [Numeric Semantics](https://docs.anyvali.com/docs/numeric-semantics) | Why `number` = float64 and `int` = int64 |
-| [Portability Guide](https://docs.anyvali.com/docs/portability-guide) | Design schemas that work across all languages |
-| [SDK Authors Guide](https://docs.anyvali.com/docs/sdk-authors-guide) | Implement a new AnyVali SDK |
+| [Numeric Semantics](https://github.com/BetterCorp/AnyVali/blob/master/docs/numeric-semantics.md) | Why `number` = float64 and `int` = int64 |
+| [Portability Guide](https://github.com/BetterCorp/AnyVali/blob/master/docs/portability-guide.md) | Design schemas that work across all languages |
+| [SDK Authors Guide](https://github.com/BetterCorp/AnyVali/blob/master/docs/sdk-authors-guide.md) | Implement a new AnyVali SDK |
 | [Canonical Spec](https://docs.anyvali.com/spec/spec) | The normative specification |
 | [JSON Format](https://docs.anyvali.com/spec/json-format) | Interchange format details |
-| [CLI Reference](https://docs.anyvali.com/docs/cli) | Command-line validation tool |
-| [HTTP API](https://docs.anyvali.com/docs/api) | Validation microservice / sidecar |
-| [Development](https://docs.anyvali.com/docs/development) | Building, testing, contributing |
+| [CLI Reference](https://github.com/BetterCorp/AnyVali/blob/master/docs/cli.md) | Command-line validation tool |
+| [HTTP API](https://github.com/BetterCorp/AnyVali/blob/master/docs/api.md) | Validation microservice / sidecar |
+| [Development](https://github.com/BetterCorp/AnyVali/blob/master/docs/development.md) | Building, testing, contributing |
 
 ## Repository Layout
 
@@ -399,7 +404,7 @@ See the [CLI Reference](https://docs.anyvali.com/docs/cli) and [HTTP API Referen
 
 ## Contributing
 
-Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
+Contributions are welcome. Please read [CONTRIBUTING.md](https://github.com/BetterCorp/AnyVali/blob/master/CONTRIBUTING.md) before opening a pull request.
 
 ```bash
 ./runner.sh help       # See all commands
@@ -410,7 +415,7 @@ pwsh -File tools/release/build_release.ps1  # Build release artifacts with Docke
 
 ## License
 
-AnyVali is licensed under the [MIT License](LICENSE).
+AnyVali is licensed under the [MIT License](https://github.com/BetterCorp/AnyVali/blob/master/LICENSE).
 
 ---
 

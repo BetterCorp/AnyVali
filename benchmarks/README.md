@@ -144,6 +144,18 @@ Compare within one job. Different machines and JIT warmup can change results,
 especially close timings. CI rejects incomplete runs and decision mismatches
 without imposing speed thresholds.
 
+### Publishing results
+
+The [December snapshot](portable/1b17746.csv) records the valid, invalid and
+mixed medians from the two CI runs linked in the [public report](../docs/benchmarks.md).
+For a refresh, capture both complete runs from the same commit, update the
+report and snapshot together, and check the written comparisons against the new
+numbers. Pin the registry README links to the new report commit. Both sites
+render the working tree report. After building both sites, run
+`python -m unittest tools.docs.test_publication` at the repository root to
+check the SDK timings and operation labels, README paths and internal routes.
+Review the local Node and browser figures against their separate JSON outputs.
+
 ## Local comparison sample
 
 Median throughput across three fresh Node 26.12.1 processes on a Xeon W-2295
