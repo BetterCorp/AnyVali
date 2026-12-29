@@ -85,6 +85,69 @@ class ParseResult<T> {
       : issues = List.unmodifiable(issues);
 }
 
+// A schema snapshot is immutable, so resolve simple fields once. All
+// transformations, defaults and complex constraints stay in the interpreter.
+typedef _StringFields
+    = List<({String key, bool required, JsonMap node, int? min, int? max})>;
+
+_StringFields? _planStrings(JsonMap node) {
+  if (node['kind'] != 'object' ||
+      (node['unknownKeys'] ?? 'strip') != 'strip' ||
+      node.containsKey('coerce')) return null;
+  final fields =
+      <({String key, bool required, JsonMap node, int? min, int? max})>[];
+  final required = (node['required'] as List).toSet();
+  for (final entry in (node['properties'] as Map).entries) {
+    final field = entry.value as JsonMap;
+    if (field['kind'] != 'string' ||
+        field.keys.any((key) => !const {
+              'kind',
+              'minLength',
+              'maxLength',
+              'metadata'
+            }.contains(key))) {
+      return null;
+    }
+    fields.add((
+      key: entry.key as String,
+      required: required.contains(entry.key),
+      node: field,
+      min: field['minLength'] as int?,
+      max: field['maxLength'] as int?
+    ));
+  }
+  return fields;
+}
+
+bool _fits(String s, int? min, int? max) {
+  if ((min == null || (s.length + 1) ~/ 2 >= min) &&
+      (max == null || s.length <= max)) return true;
+  final length = s.runes.length;
+  return (min == null || length >= min) && (max == null || length <= max);
+}
+
+JsonMap _parseStrings(
+    _StringFields fields, JsonMap input, List<ValidationIssue> issues) {
+  final output = <String, dynamic>{};
+  for (final field in fields) {
+    final key = field.key;
+    final value = input[key];
+    if (value is String && _fits(value, field.min, field.max)) {
+      output[key] = value;
+    } else if (identical(value, absent) ||
+        (value == null && !input.containsKey(key))) {
+      if (field.required) {
+        issues.add(ValidationIssue(
+            'required', 'Required field $key is missing', [key],
+            expected: 'string', received: 'undefined'));
+      }
+    } else {
+      _run(field.node, value, [key], issues, const {}, 1);
+    }
+  }
+  return output;
+}
+
 /// Immutable schema. Modifier methods return a new schema.
 class Schema<T> {
   final JsonMap _node;
@@ -92,6 +155,7 @@ class Schema<T> {
   final JsonMap _extensions;
   final Set<String> _extensionConflicts;
   final _Decoder<T> _decode;
+  late final _StringFields? _strings = _planStrings(_node);
 
   /// Snapshot node context and retain the typed output decoder.
   Schema._(JsonMap node,
@@ -256,8 +320,10 @@ class Schema<T> {
   ParseResult<T> safeParse([Object? input = absent]) {
     final issues = <ValidationIssue>[];
     final trace = <JsonMap, Map<String, Object>>{};
-    final value =
-        _run(_node, input, [], issues, _definitions, 0, unions: trace);
+    final fields = _strings;
+    final value = fields != null && input is Map<String, dynamic>
+        ? _parseStrings(fields, input, issues)
+        : _run(_node, input, [], issues, _definitions, 0, unions: trace);
     return issues.isEmpty
         ? ParseResult._(
             true, _decode(value, _DecodeContext(_node, trace, const [])), [])
@@ -1119,7 +1185,13 @@ dynamic _run(JsonMap node, dynamic input, List<Object> path,
     return null;
   }
   final sourceNode = node;
-  node = _aliases(node);
+  // Only wrapper and collection nodes have alternative child names.
+  if (node.containsKey('inner') ||
+      node.containsKey('valueSchema') ||
+      node.containsKey('schemas') ||
+      node['kind'] == 'tuple') {
+    node = _aliases(node);
+  }
   final kind = node['kind'] as String;
   // Match JS/Go: restrictive inherited modes propagate unchanged; allow does not.
   final unknownKeys = kind == 'object'
@@ -1300,10 +1372,16 @@ dynamic _run(JsonMap node, dynamic input, List<Object> path,
     }
     if (kind == 'string') {
       final s = value as String;
-      if (node['minLength'] != null && s.runes.length < node['minLength'])
-        issue('too_small', node['minLength'], s.runes.length);
-      if (node['maxLength'] != null && s.runes.length > node['maxLength'])
-        issue('too_large', node['maxLength'], s.runes.length);
+      final min = node['minLength'] as int?;
+      final max = node['maxLength'] as int?;
+      // UTF-16 uses one or two units per code point. Scan only when
+      // the bounds could fail, including for the exact diagnostic length.
+      if ((min != null && (s.length + 1) ~/ 2 < min) ||
+          (max != null && s.length > max)) {
+        final length = s.runes.length;
+        if (min != null && length < min) issue('too_small', min, length);
+        if (max != null && length > max) issue('too_large', max, length);
+      }
       if (node['pattern'] != null) {
         try {
           final compiled =
@@ -1457,6 +1535,7 @@ dynamic _run(JsonMap node, dynamic input, List<Object> path,
             field, present ? map[entry.key] : absent, [...path, entry.key]);
         if (!identical(parsed, absent)) result[entry.key] = parsed;
       }
+      if (unknownKeys == 'strip') return result;
       for (final key in map.keys.where((k) => !props.containsKey(k))) {
         if (unknownKeys == 'allow') result[key] = map[key];
         if (unknownKeys == 'reject')

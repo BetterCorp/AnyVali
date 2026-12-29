@@ -15,7 +15,7 @@ LIBRARIES = {
     "kotlin": ["networknt"],
     "ruby": ["JSONSchemer"],
     "cpp": ["Valijson"],
-    "rust": ["jsonschema-rs"],
+    "rust": ["AnyVali-isValid", "jsonschema-rs"],
     "dart": ["json_schema"],
     "csharp": ["JsonSchema.Net"],
 }

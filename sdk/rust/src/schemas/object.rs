@@ -141,6 +141,32 @@ impl Schema for ObjectSchema {
         "object"
     }
 
+    fn is_valid_with_context(&self, input: &Value, ctx: &ParseContext) -> bool {
+        let Some(obj) = input.as_object() else { return false };
+        if self.effective_unknown_keys(ctx) != UnknownKeyMode::Strip
+            || (!self.unknown_keys_explicit && ctx.inherited_unknown_keys.is_none())
+        {
+            return self.parse_value(input, &[], ctx).is_ok();
+        }
+        for (name, field) in &self.properties {
+            let value = obj.get(name)
+                .or(field.default_value.as_ref())
+                .or_else(|| field.schema.default_value());
+            let Some(value) = value else {
+                if self.required.contains(name) {
+                    return false;
+                }
+                continue;
+            };
+            match field.schema.accepts_unchanged(value) {
+                Some(true) => {}
+                Some(false) => return false,
+                None => return self.parse_value(input, &[], ctx).is_ok(),
+            }
+        }
+        true
+    }
+
     fn parse_value(
         &self,
         input: &Value,
@@ -161,24 +187,38 @@ impl Schema for ObjectSchema {
         };
 
         let mut issues = Vec::new();
-        let mut result = serde_json::Map::new();
+        let mut result = serde_json::Map::with_capacity(obj.len().min(self.properties.len()));
         let mode = self.effective_unknown_keys(ctx);
-        let mut child_ctx = ctx.clone();
-        if matches!(mode, UnknownKeyMode::Strip | UnknownKeyMode::Reject) {
-            child_ctx.inherited_unknown_keys = Some(mode);
-        }
+        let inherited = std::cell::OnceCell::new();
+        let child_context = || {
+            if mode == UnknownKeyMode::Allow || ctx.inherited_unknown_keys == Some(mode) {
+                return ctx;
+            }
+            inherited.get_or_init(|| {
+                let mut child = ctx.clone();
+                child.inherited_unknown_keys = Some(mode);
+                child
+            })
+        };
 
-        // Check required fields and validate all properties
         for (field_name, field_def) in &self.properties {
-            let mut field_path = path.to_vec();
-            field_path.push(PathSegment::Key(field_name.clone()));
-
+            let field_path = || {
+                let mut segments = path.to_vec();
+                segments.push(PathSegment::Key(field_name.clone()));
+                segments
+            };
             if let Some(value) = obj.get(field_name) {
-                // Field is present - validate it
-                match field_def.schema.parse_value(value, &field_path, &child_ctx) {
-                    Ok(v) => {
+                if field_def.schema.accepts_unchanged(value) == Some(true) {
+                    if issues.is_empty() {
+                        result.insert(field_name.clone(), value.clone());
+                    }
+                    continue;
+                }
+                match field_def.schema.parse_value(value, &field_path(), child_context()) {
+                    Ok(v) if issues.is_empty() => {
                         result.insert(field_name.clone(), v);
                     }
+                    Ok(_) => {}
                     Err(mut errs) => issues.append(&mut errs),
                 }
             } else if let Some(default) = field_def
@@ -187,7 +227,8 @@ impl Schema for ObjectSchema {
                 .or_else(|| field_def.schema.default_value())
             {
                 // Field absent, has default - apply default then validate
-                match field_def.schema.parse_value(default, &field_path, &child_ctx) {
+                let field_path = field_path();
+                match field_def.schema.parse_value(default, &field_path, child_context()) {
                     Ok(v) => {
                         result.insert(field_name.clone(), v);
                     }
@@ -206,7 +247,7 @@ impl Schema for ObjectSchema {
                 // Required but missing
                 issues.push(ValidationIssue {
                     code: REQUIRED.to_string(),
-                    path: field_path,
+                    path: field_path(),
                     expected: field_def.schema.kind().to_string(),
                     received: "undefined".to_string(),
                     meta: None,
@@ -215,23 +256,20 @@ impl Schema for ObjectSchema {
             // else: optional and absent, skip
         }
 
-        // Check unknown keys
-        let unknown_count = obj
-            .keys()
-            .filter(|key| !self.properties.contains_key(*key))
-            .count();
-        for key in obj.keys() {
-            if !self.properties.contains_key(key) {
-                let mode = if ctx.inherited_unknown_keys.is_none()
-                    && !self.unknown_keys_explicit
-                    && unknown_count > 1
-                {
-                    UnknownKeyMode::Reject
-                } else {
-                    mode
-                };
-                match mode {
-                    UnknownKeyMode::Reject => {
+        // Implicit root mode rejects multiple unknown keys. Explicit and
+        // inherited strip modes can discard extras without scanning the input.
+        let implicit = ctx.inherited_unknown_keys.is_none() && !self.unknown_keys_explicit;
+        if implicit || mode != UnknownKeyMode::Strip {
+            let mut extras = obj.iter().filter(|(key, _)| !self.properties.contains_key(*key));
+            let first = extras.next();
+            let second = extras.next();
+            if !implicit || second.is_some() {
+                for (key, value) in first.into_iter().chain(second).chain(extras) {
+                    if mode == UnknownKeyMode::Allow {
+                        if issues.is_empty() {
+                            result.insert(key.clone(), value.clone());
+                        }
+                    } else {
                         let mut key_path = path.to_vec();
                         key_path.push(PathSegment::Key(key.clone()));
                         issues.push(ValidationIssue {
@@ -241,12 +279,6 @@ impl Schema for ObjectSchema {
                             received: key.clone(),
                             meta: None,
                         });
-                    }
-                    UnknownKeyMode::Strip => {
-                        // silently drop
-                    }
-                    UnknownKeyMode::Allow => {
-                        result.insert(key.clone(), obj[key].clone());
                     }
                 }
             }

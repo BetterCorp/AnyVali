@@ -123,7 +123,7 @@ or curl, sha256sum and dpkg-deb to fetch and verify the Ubuntu 24.04 headers. Da
 | go | santhosh-tekuri/jsonschema |
 | java, kotlin | networknt JSON Schema Validator |
 | csharp | JsonSchema.Net |
-| rust | jsonschema |
+| rust | AnyVali full parse and is_valid_with_context (AnyVali-isValid), jsonschema is_valid |
 | ruby | JSONSchemer |
 | cpp | Valijson |
 | dart | json_schema |
@@ -153,14 +153,14 @@ These are fixture-specific measurements. Higher throughput is better.
 
 | Varied input | Parser | Valid/s | Invalid/s | 80% valid/s | Gzip bytes |
 | --- | --- | ---: | ---: | ---: | ---: |
-| Address | AnyVali native | 1,033,953 | 1,279,660 | 1,067,687 | 5,316 |
-| Address | AnyVali compiled | 10,635,456 | 4,024,901 | 7,257,134 | 823 |
-| Address | Zod | 2,530,060 | 314,518 | 1,145,348 | 22,217 |
-| Address | ArkType AOT | 12,506,856 | 2,029,786 | 5,567,420 | 1,654 |
-| Checkout | AnyVali native | 51,450 | 53,645 | 52,961 | 6,250 |
-| Checkout | AnyVali compiled | 1,002,581 | 482,282 | 827,731 | 1,397 |
-| Checkout | Zod | 216,900 | 128,761 | 204,688 | 23,491 |
-| Checkout | ArkType AOT | 1,410,930 | 1,090,153 | 1,314,963 | 2,431 |
+| Address | AnyVali native | 983,266 | 1,238,805 | 1,028,172 | 5,316 |
+| Address | AnyVali compiled | 9,849,587 | 5,734,279 | 7,652,373 | 772 |
+| Address | Zod | 2,367,166 | 293,034 | 1,029,535 | 22,217 |
+| Address | ArkType AOT | 12,277,368 | 1,951,907 | 5,342,868 | 1,654 |
+| Checkout | AnyVali native | 52,445 | 52,117 | 50,242 | 6,250 |
+| Checkout | AnyVali compiled | 981,212 | 452,921 | 740,236 | 1,397 |
+| Checkout | Zod | 203,871 | 121,269 | 193,752 | 23,491 |
+| Checkout | ArkType AOT | 1,312,012 | 1,080,526 | 1,250,040 | 2,431 |
 
 ## Package budget
 

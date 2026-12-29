@@ -5,7 +5,8 @@ from __future__ import annotations
 from typing import Any
 
 from ..issue_codes import INVALID_TYPE, REQUIRED, UNKNOWN_KEY
-from ..types import UnknownKeyMode
+from ..types import ParseResult, UnknownKeyMode, ValidationIssue
+from .string import StringSchema
 from .base import BaseSchema, ValidationContext, _SENTINEL, _anyvali_type_name
 
 
@@ -25,6 +26,55 @@ class ObjectSchema(BaseSchema[dict[str, Any]]):
         self._required = set(required) if required is not None else set(properties.keys())
         self._unknown_keys = unknown_keys or "strip"
         self._unknown_keys_explicit = unknown_keys is not None
+
+        # Only immutable built-in string fields can bypass the general pipeline.
+        self._string_fields = self._plan_strings()
+
+    def _plan_strings(self) -> tuple | None:
+        if self._unknown_keys != "strip":
+            return None
+        fields = []
+        for key, field in self._properties.items():
+            if (type(field) is not StringSchema or field._coercion is not None
+                    or field._has_default or field._pattern is not None
+                    or field._starts_with is not None or field._ends_with is not None
+                    or field._includes is not None or field._format is not None):
+                return None
+            fields.append((key, field, key in self._required, field._min_length, field._max_length))
+        return tuple(fields)
+
+    def safe_parse(self, input: Any = _SENTINEL) -> ParseResult[dict[str, Any]]:
+        # Contextual (nested or sensitive) calls still use _run_pipeline.
+        fields = self._string_fields
+        if (fields is None or type(input) is not dict or type(self) is not ObjectSchema
+                or self._coercion is not None):
+            return super().safe_parse(input)
+        try:
+            return self._parse_strings(input, fields)
+        except RecursionError:
+            # Preserve the base parser's depth guard for user-defined dict keys
+            # or values with recursive comparison/length methods.
+            return super().safe_parse(input)
+
+    def _parse_strings(self, input: dict, fields: tuple) -> ParseResult[dict[str, Any]]:
+        result = {}
+        issues: list[ValidationIssue] = []
+        for key, field, required, lower, upper in fields:
+            value = input.get(key, _SENTINEL)
+            if value is _SENTINEL:
+                if key in input:
+                    return super().safe_parse(input)
+                if required:
+                    issues.append(ValidationIssue(REQUIRED, f"Required field '{key}' is missing", [key], expected=key))
+                continue
+            if type(value) is str:
+                size = len(value)
+                if (lower is None or size >= lower) and (upper is None or size <= upper):
+                    result[key] = value
+                    continue
+            # Reuse the canonical message, type and length diagnostics.
+            field._validate(value, ValidationContext(path=[key], issues=issues))
+        return ParseResult(not issues, None if issues else result, issues)
 
     def _effective_unknown_keys(self, ctx: ValidationContext) -> UnknownKeyMode:
         if ctx.inherited_unknown_keys is not None:
@@ -80,16 +130,13 @@ class ObjectSchema(BaseSchema[dict[str, Any]]):
         ctx.inherited_unknown_keys = previous_inherited_unknown_keys
 
         # Handle unknown keys
-        known = set(self._properties.keys())
-        unknown = set(input.keys()) - known
+        unknown = set(input.keys()) - set(self._properties) if mode != "strip" else None
 
         if unknown:
             if mode == "reject":
                 for key in sorted(unknown):
                     child_ctx = ctx.child(key)
                     child_ctx.add_issue(UNKNOWN_KEY, f"Unknown key '{key}'", received=key)
-            elif mode == "strip":
-                pass  # Just don't include them
             elif mode == "allow":
                 for key in unknown:
                     result[key] = input[key]

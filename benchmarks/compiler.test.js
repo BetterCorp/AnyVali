@@ -13,7 +13,18 @@ test("PHP address results match JS including ordered issues", () => {
     postcode: "4001",
     extra: true,
   };
-  const cases = [null, false, 1, "", [], {}, address];
+  const cases = [
+    null,
+    false,
+    1,
+    "",
+    [],
+    {},
+    address,
+    { name: "🎁", city: 3 },
+    { name: "a", city: "b", postcode: null },
+    Object.assign(Object.create({ name: "inherited" }), { city: "City" }),
+  ];
   for (const key of doc.root.required) {
     const { minLength, maxLength } = doc.root.properties[key];
     for (const n of [minLength - 1, minLength, maxLength, maxLength + 1])
@@ -30,6 +41,7 @@ test("PHP address results match JS including ordered issues", () => {
 test("unsupported behaviour fails the build", () => {
   for (const patch of [
     { unknownKeys: "allow" },
+    { unknownKeys: "reject" },
     { required: [] },
     { default: {} },
     { kind: "union" },

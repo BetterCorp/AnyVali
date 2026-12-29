@@ -188,7 +188,40 @@ function explain(node, children, limits) {
   }
 }
 
+// Leaf readers are cheap, but replaying the entire object to find failures
+// repeats every property lookup. Collect only failed fields in one pass.
+function parseFlatObject(node, readers) {
+  const keys = Object.keys(node.properties);
+  const fields = keys.map((key, i) => "[" + quote(key) + "]:v" + i);
+  const checks = keys.map((key, i) => {
+    const k = quote(key);
+    return `const own${i}=Object.prototype.hasOwnProperty.call(x,${k});
+      const v${i}=own${i}?${readers[i]}(x[${k}],false):undefined;`;
+  });
+  const valid =
+    keys.map((_, i) => "v" + i + "!==undefined").join("&&") || "true";
+  const failures = keys.map((key, i) => {
+    const k = quote(key);
+    const kind = quote(node.properties[key].kind);
+    return `if(!own${i})missing(issues,[${k}],${k},${kind});
+      else if(v${i}===undefined)fail${readers[i]}(x[${k}],[${k}],issues);`;
+  });
+  return `function safeParse(x){
+    if(!x||typeof x!=="object"||Array.isArray(x)){
+      const errors=[];
+      wrong(errors,[],x,"object");
+      return {success:false,issues:errors};
+    }
+    ${checks.join("\n")}
+    if(${valid})return {success:true,data:{${fields.join(",")}}};
+    const issues=[];
+    ${failures.join("\n")}
+    return {success:false,issues};
+  }`;
+}
+
 function emit(doc, params) {
+  let flatParser;
   const cache = new Map(),
     functions = [];
   function visit(node, depth = 1) {
@@ -218,6 +251,17 @@ function emit(doc, params) {
       },
       limits,
     );
+    if (
+      depth === 1 &&
+      node.kind === "object" &&
+      Object.values(node.properties).every(
+        (field) =>
+          field.kind === "string" ||
+          field.kind === "literal" ||
+          ranges.has(field.kind),
+      )
+    )
+      flatParser = parseFlatObject(node, children);
     const diagnostic = explain(node, children, limits);
     // Include diagnostics: int and int64 have the same limits but distinct issues.
     const key = quote([code, diagnostic]);
@@ -242,14 +286,17 @@ function emit(doc, params) {
   if (doc.anyvaliVersion !== "1.0" || doc.schemaVersion !== "1.1")
     throw Error("Unsupported document version");
   const root = visit(doc.root);
-  functions.push(`function safeParse(x){
+  functions.push(
+    flatParser ??
+      `function safeParse(x){
       const data=${root}(x,false);
       if(data!==undefined)return {success:true,data};
       const issues=[];
       fail${root}(x,[],issues);
       return {success:false,issues};
-    }
-    function isValid(x){return ${root}(x,true)!==undefined}`);
+    }`,
+  );
+  functions.push(`function isValid(x){return ${root}(x,true)!==undefined}`);
   return functions.join("\n");
 }
 

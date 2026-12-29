@@ -87,6 +87,20 @@ pub trait Schema: SchemaClone + std::fmt::Debug + Send + Sync {
         }
     }
 
+    /// Check acceptance without requiring an owned result or diagnostics.
+    /// Schemas without a specialized check use the full parser.
+    fn is_valid_with_context(&self, input: &Value, ctx: &ParseContext) -> bool {
+        self.accepts_unchanged(input)
+            .unwrap_or_else(|| self.parse_value(input, &[], ctx).is_ok())
+    }
+
+    /// Some(true) guarantees that parsing succeeds without transforming input.
+    /// Use None for context-dependent rules, transformations or custom callbacks.
+    #[doc(hidden)]
+    fn accepts_unchanged(&self, _input: &Value) -> Option<bool> {
+        None
+    }
+
     /// Export this schema to a JSON node representation.
     fn export_node(&self) -> Value;
 
