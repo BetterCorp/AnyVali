@@ -100,7 +100,7 @@ jobs:
         if: matrix.node-version == 24
         run: bash benchmarks/portable/run.sh js
       - run: ./runner.sh coverage js
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push' && matrix.node-version == 24
         with:
           directory: sdk/js/coverage
@@ -134,7 +134,7 @@ jobs:
         if: matrix.python-version == '3.12'
         run: bash benchmarks/portable/run.sh python
       - run: ./runner.sh coverage python
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push' && matrix.python-version == '3.12'
         with:
           files: sdk/python/coverage.xml
@@ -173,7 +173,7 @@ jobs:
       - name: Check Go races
         run: cd sdk/go && go test -race ./...
       - run: ./runner.sh coverage go
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push' && matrix.go-version == '1.26.12'
         with:
           files: sdk/go/coverage.out
@@ -206,7 +206,7 @@ jobs:
       - name: Validate release packaging without publishing
         run: mvn -B -f sdk/java/pom.xml -Prelease -Dgpg.skip=true -DskipTests verify
       - run: ./runner.sh coverage java
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push' && matrix.java-version == '17'
         with:
           files: sdk/java/target/site/jacoco/jacoco.xml
@@ -238,7 +238,7 @@ jobs:
       - name: Portable address benchmark
         run: bash benchmarks/portable/run.sh csharp
       - run: ./runner.sh coverage csharp
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push'
         with:
           directory: sdk/csharp
@@ -278,7 +278,7 @@ jobs:
           cargo install cargo-llvm-cov --locked 2>/dev/null || true
           ./runner.sh coverage rust
         continue-on-error: true
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push' && matrix.toolchain == 'stable'
         with:
           files: sdk/rust/lcov.info
@@ -317,7 +317,7 @@ jobs:
         run: bash tools/release/smoke_php_install.sh
       - run: ./runner.sh coverage php
         if: matrix.php-version == '8.3'
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push' && matrix.php-version == '8.3'
         with:
           files: sdk/php/coverage.xml
@@ -353,7 +353,7 @@ jobs:
         run: bash benchmarks/portable/run.sh ruby
       - run: ./runner.sh coverage ruby
         if: matrix.ruby-version == '3.3'
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push' && matrix.ruby-version == '3.3'
         with:
           files: sdk/ruby/coverage/coverage.xml
@@ -390,7 +390,7 @@ jobs:
           export ORG_GRADLE_PROJECT_signingInMemoryKey="$(gpg --batch --armor --export-secret-keys ci@anyvali.invalid)"
           gradle --no-daemon publishToMavenLocal
       - run: ./runner.sh coverage kotlin
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7
+      - uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7
         if: github.event_name == 'push'
         with:
           files: sdk/kotlin/build/reports/jacoco/test/jacocoTestReport.xml
