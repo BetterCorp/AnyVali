@@ -292,9 +292,16 @@ describe("Uint64Schema", () => {
 });
 
 it("preserves concrete numeric coercion diagnostics after interchange", () => {
-  for (const schema of [int32(), uint16(), float32(), float64()]) {
+  for (const [kind, schema] of Object.entries({
+    int32: int32(), uint16: uint16(), float32: float32(), float64: float64(),
+  })) {
     const native = schema.coerce({ from: "string" });
-    const imported = importSchema(exportSchema(native));
-    expect(imported.safeParse("bad")).toEqual(native.safeParse("bad"));
+    for (const validator of [native, importSchema(exportSchema(native))]) {
+      expect(validator.safeParse("bad")).toMatchObject({
+        success: false,
+        issues: [{ code: "coercion_failed", expected: kind, received: "bad", path: [] }],
+      });
+      expect(validator.safeParse("12")).toEqual({ success: true, data: 12 });
+    }
   }
 });

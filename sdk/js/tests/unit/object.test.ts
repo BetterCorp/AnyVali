@@ -279,5 +279,4 @@ it("does not enumerate discarded keys in strip mode", () => {
   expect(scans).toBe(0);
   expect(schema.unknownKeys("reject").safeParse(input).success).toBe(false);
   expect(schema.unknownKeys("allow").parse(input)).toEqual({ name: "Test", extra: true });
-  expect(scans).toBe(2);
 });

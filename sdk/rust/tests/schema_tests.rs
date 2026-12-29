@@ -1301,3 +1301,25 @@ fn object_decisions_honor_transformations_and_invalid_defaults() {
     }
     assert_eq!(schema.parse(&json!({"x":" a ","y":"ab"})).unwrap()["x"], "a");
 }
+
+#[test]
+fn boolean_validation_uses_the_supplied_definitions() {
+    let schema = ref_("#/definitions/Name");
+    let mut ctx = ParseContext::new();
+    let value = json!("Ada");
+    assert!(!schema.is_valid_with_context(&value, &ctx));
+    ctx.definitions.insert("Name".into(), Box::new(string().min_length(2)));
+    assert!(schema.is_valid_with_context(&value, &ctx));
+    assert!(!schema.is_valid_with_context(&json!("A"), &ctx));
+}
+
+#[test]
+fn boolean_validation_checks_length_after_trimming() {
+    let ctx = ParseContext::new();
+    let plain = string().min_length(2);
+    let trimmed = plain.clone().coerce(vec!["trim".into()]);
+    let value = json!(" a ");
+    assert!(plain.is_valid_with_context(&value, &ctx));
+    assert!(!trimmed.is_valid_with_context(&value, &ctx));
+    assert!(trimmed.is_valid_with_context(&json!(" ab "), &ctx));
+}

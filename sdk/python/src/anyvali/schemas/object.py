@@ -60,13 +60,11 @@ class ObjectSchema(BaseSchema[dict[str, Any]]):
         result = {}
         issues: list[ValidationIssue] = []
         for key, field, required, lower, upper in fields:
-            value = input.get(key, _SENTINEL)
-            if value is _SENTINEL:
-                if key in input:
-                    return super().safe_parse(input)
+            if key not in input:
                 if required:
                     issues.append(ValidationIssue(REQUIRED, f"Required field '{key}' is missing", [key], expected=key))
                 continue
+            value = input[key]
             if type(value) is str:
                 size = len(value)
                 if (lower is None or size >= lower) and (upper is None or size <= upper):

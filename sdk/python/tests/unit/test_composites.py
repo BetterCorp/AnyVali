@@ -268,3 +268,15 @@ def test_string_subclass_survives_object_parsing():
     label = Label("test")
     assert schema.parse({"name": label})["name"] is label
     assert not schema.safe_parse({"name": Label("x")}).success
+
+
+def test_safe_parse_contains_recursion_in_string_subclass():
+    class RecursiveLabel(str):
+        def __len__(self):
+            return len(self)
+
+    schema = v.object_({"name": v.string().min_length(1)})
+    result = schema.safe_parse({"name": RecursiveLabel("Ada")})
+    assert not result.success
+    assert result.issues[0].code == "too_deep"
+    assert schema.parse({"name": "Ada"}) == {"name": "Ada"}

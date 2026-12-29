@@ -15,13 +15,15 @@ class Address {
 
     @SuppressWarnings("unchecked")
     public static void main(String[] args) throws Exception {
+        var mapper = new ObjectMapper();
+        System.err.println("Jackson Databind " + mapper.version());
         var doc = JsonHelper.parseJson(Files.readString(Path.of("address.json")));
         var schema = Importer.importSchema((Map<String, Object>) doc);
         var reference = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7)
             .getSchema(Files.readString(Path.of("address.schema.json")));
         var json = Files.readString(Path.of("cases.json"));
         var inputs = (List<?>) JsonHelper.parseJson(json);
-        var nodes = new ObjectMapper().readTree(json);
+        var nodes = mapper.readTree(json);
         var checks = List.of(
             new Check("AnyVali", i -> schema.safeParse(inputs.get(i)).success()),
             new Check("networknt", i -> reference.validate(nodes.get(i)).isEmpty()));

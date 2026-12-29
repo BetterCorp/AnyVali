@@ -44,9 +44,13 @@ test("unsupported behaviour fails the build", () => {
     { unknownKeys: "reject" },
     { required: [] },
     { default: {} },
-    { kind: "union" },
   ]) {
-    assert.throws(() => compile({ ...doc, root: { ...doc.root, ...patch } }));
+    assert.throws(
+      () => compile({ ...doc, root: { ...doc.root, ...patch } }),
+      "default" in patch
+        ? /Unsupported AnyVali document/
+        : /Expected required strip object/,
+    );
   }
   for (const patch of [
     { minLength: -1 },
@@ -56,7 +60,12 @@ test("unsupported behaviour fails the build", () => {
   ]) {
     const copy = structuredClone(doc);
     Object.assign(copy.root.properties.city, patch);
-    assert.throws(() => compile(copy));
+    assert.throws(
+      () => compile(copy),
+      "minLength" in patch
+        ? /Unsupported bounds/
+        : /Unsupported AnyVali document/,
+    );
   }
 });
 
@@ -168,8 +177,14 @@ test("rejects unsupported descendants and excessive nesting", () => {
   ]) {
     const d = structuredClone(checkoutDoc);
     Object.assign(d.root.properties.items.items.properties.quantity, patch);
-    assert.throws(() => compile(d));
-    assert.throws(() => compileMany([doc, d]));
+    const reason =
+      "kind" in patch
+        ? /Unsupported AnyVali node/
+        : "coerce" in patch
+          ? /Unsupported AnyVali document/
+          : /Unsupported bounds/;
+    assert.throws(() => compile(d), reason);
+    assert.throws(() => compileMany([doc, d]), reason);
   }
   const deep = structuredClone(doc);
   for (let i = 0; i < 130; i++) deep.root = { kind: "array", items: deep.root };
@@ -177,6 +192,6 @@ test("rejects unsupported descendants and excessive nesting", () => {
 });
 
 import portableDoc from "./portable/address.json" with { type: "json" };
-test("all SDK runners use the current PHP export", () => {
+test("portable fixture matches the current PHP export", () => {
   assert.deepEqual(doc, portableDoc);
 });

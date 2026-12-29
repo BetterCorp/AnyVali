@@ -9,6 +9,7 @@ fun main() {
     val reference = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V7)
         .getSchema(File("address.schema.json").readText())
     val mapper = ObjectMapper()
+    System.err.println("Jackson Databind " + mapper.version())
     val nodes = mapper.readTree(File("cases.json"))
     val inputs = mapper.readValue(File("cases.json"), List::class.java)
     val checks = listOf(

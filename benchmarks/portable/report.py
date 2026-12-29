@@ -23,15 +23,15 @@ MODES = ("valid", "invalid", "mixed")
 CALLS = 5000
 
 
-def check_cases():
-    root = json.loads(Path("address.json").read_text())["root"]
-    schema = json.loads(Path("address.schema.json").read_text())
+def check_cases(directory=Path(__file__).parent):
+    root = json.loads((directory / "address.json").read_text())["root"]
+    schema = json.loads((directory / "address.schema.json").read_text())
     props = {key: {"type": rule["kind"], "minLength": rule["minLength"],
                    "maxLength": rule["maxLength"]}
              for key, rule in root["properties"].items()}
     if schema != {"type": "object", "properties": props, "required": root["required"]}:
         raise ValueError("JSON Schema and AnyVali fixture differ")
-    cases = json.loads(Path("cases.json").read_text())
+    cases = json.loads((directory / "cases.json").read_text())
     if not cases or len(cases) % 2 or CALLS % len(cases):
         raise ValueError("Expected complete valid/invalid pairs per batch")
     for i, case in enumerate(cases):
@@ -50,6 +50,8 @@ def summarize(language, lines):
             print(line.rstrip(), file=sys.stderr)
             continue
         _, name, mode, elapsed = line.split()
+        if name not in samples or mode not in MODES:
+            raise ValueError(f"Unknown benchmark series: {name}/{mode}")
         if int(elapsed) <= 0:
             raise ValueError("Invalid elapsed time")
         samples[name][mode].append(int(elapsed) / CALLS)
